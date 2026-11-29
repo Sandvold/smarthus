@@ -34,6 +34,12 @@ def main():
             keep = {k: p[k] for k in d.get("props", []) if k in p}
             rows.append((d["id"], d["name"], d["site"], None, None, None, "heatpump", json.dumps(keep)))
             continue
+        if d.get("kind") == "thermostat":
+            keep = {k: p[k] for k in d.get("props", []) if k in p}
+            t = p.get("temp_current")
+            rows.append((d["id"], d["name"], d["site"], None if t is None else t / 10,
+                         p.get("humidity"), None, "thermostat", json.dumps(keep)))
+            continue
         temp = p.get("temp_current")
         rows.append((d["id"], d["name"], d["site"],
                      None if temp is None else temp / d.get("temp_scale", 10),

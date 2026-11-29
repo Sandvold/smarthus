@@ -255,6 +255,8 @@ async function actHomey(b: any): Promise<Out> {
 
 // Tuya: varmepumpe Arendal. Kun av/på (switch) og temperatur (temp_set 5–80).
 const TUYA_HP = 'bfd14e6aab2c5f419al41c';
+// Engo EONE gulvvarmetermostat Oslo (Zigbee via Tuya-gateway). Kun av/på og temp_set 5–30 °C (tideler i Tuya).
+const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
 async function tuyaCall(s: Record<string, string>, method: string, path: string, body: unknown, token = ''): Promise<any> {
   const host = (s.TUYA_HOST || 'https://openapi.tuyaeu.com').replace(/\/$/, '');
   const bs = body === undefined ? '' : JSON.stringify(body);
@@ -269,10 +271,15 @@ async function tuyaCall(s: Record<string, string>, method: string, path: string,
   return (await fetch(host + path, { method, headers: h, body: bs || undefined, signal: AbortSignal.timeout(8000) })).json();
 }
 async function actTuya(b: any): Promise<Out> {
-  const cmd = String(b.cmd);
+  const cmd = String(b.cmd), engo = b.dev === 'engo', dev = engo ? TUYA_ENGO : TUYA_HP;
+  if (b.dev != null && !engo) return [{ error: 'ukjent enhet' }, 400];
   let commands: { code: string; value: unknown }[];
   if (cmd === 'on' || cmd === 'off') commands = [{ code: 'switch', value: cmd === 'on' }];
-  else if (cmd === 'temp') {
+  else if (engo && cmd === 'temp') {
+    const t = Number(b.value);
+    if (!Number.isFinite(t) || t < 5 || t > 30 || Math.round(t * 2) !== t * 2) return [{ error: 'temperatur må være 5–30 °C i steg på 0,5' }, 400];
+    commands = [{ code: 'temp_set', value: Math.round(t * 10) }];
+  } else if (cmd === 'temp') {
     const t = Number(b.value);
     if (!Number.isInteger(t) || t < 5 || t > 80) return [{ error: 'temperatur må være et helt tall 5–80 °C' }, 400];
     commands = [{ code: 'temp_set', value: t }];
@@ -282,12 +289,13 @@ async function actTuya(b: any): Promise<Out> {
   const tk = await tuyaCall(s, 'GET', '/v1.0/token?grant_type=1', undefined);
   if (!tk.success) return [{ error: 'Tuya-innlogging feilet: ' + String(tk.msg).slice(0, 60) }, 502];
   const token = tk.result.access_token;
-  const r = await tuyaCall(s, 'POST', `/v1.0/devices/${TUYA_HP}/commands`, { commands }, token);
+  const r = await tuyaCall(s, 'POST', `/v1.0/devices/${dev}/commands`, { commands }, token);
   if (!r.success) return [{ error: 'Tuya svarte: ' + String(r.msg || r.code).slice(0, 80) }, 502];
   await sleep(2000);
-  const st = await tuyaCall(s, 'GET', `/v1.0/devices/${TUYA_HP}/status`, undefined, token);
+  const st = await tuyaCall(s, 'GET', `/v1.0/devices/${dev}/status`, undefined, token);
   const get = (c: string) => (st.result || []).find((x: any) => x.code === c)?.value;
-  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof get('temp_set') === 'number' ? get('temp_set') : null }, 200];
+  const ts = get('temp_set');
+  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof ts === 'number' ? (engo ? ts / 10 : ts) : null }, 200];
 }
 
 
@@ -333,7 +341,7 @@ async function actMicrotemp(b: any): Promise<Out> {
 async function actDispatch(email: string, b: any): Promise<Out> {
   if (b.act === 'ventilasjon') { try { const m = await ventQueue(email, String(b.field || ''), Number(b.value)); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'ventilasjon: ' + String(e?.message || e).slice(0, 80) }, 500]; } }
   if (b.act === 'salus') { try { const m = await salusQueue(email, Number(b.value), String(b.device || 'alle')); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'salus: ' + String(e?.message || e).slice(0, 80) }, 502]; } }
-  const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? 'tuya:hp' : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
+  const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' ? 'tuya:engo' : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
   if (!key) return [{ error: 'ukjent handling' }, 400];
   await sql('create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)');
   if ((await sql("select 1 from ctl_log where did = $1 and ts > now() - interval '3 seconds' limit 1", [key])).length) return [{ error: 'for raskt, vent noen sekunder' }, 429];
