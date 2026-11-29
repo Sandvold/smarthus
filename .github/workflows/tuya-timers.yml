@@ -1,0 +1,24 @@
+name: Tuya tidsplan (Engo)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "legg_inn eller vis"
+        default: legg_inn
+permissions:
+  contents: read
+jobs:
+  timers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python scripts/tuya_timers.py $([ "$MODE" = "vis" ] && echo vis)
+        env:
+          MODE: ${{ inputs.mode }}
+          TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
+          TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
+          TUYA_HOST: ${{ vars.TUYA_HOST }}
