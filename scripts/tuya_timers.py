@@ -41,6 +41,9 @@ def main():
     for a in autos:
         print(" -", a.get("automation_id") or a.get("id"), a.get("name"), "på" if a.get("enabled") else "av")
     if sys.argv[1:] == ["vis"]:
+        for a in autos:
+            aid = a.get("automation_id") or a.get("id")
+            print(json.dumps(call("GET", f"/v1.0/homes/{home}/automations/{aid}", token=token), ensure_ascii=False, indent=1))
         return
     for a in autos:
         if str(a.get("name", "")).startswith("smarthus:"):
