@@ -255,6 +255,15 @@ async function actHomey(b: any): Promise<Out> {
 
 // Tuya: varmepumpe Arendal. Kun av/på (switch) og temperatur (temp_set 5–80).
 const TUYA_HP = 'bfd14e6aab2c5f419al41c';
+// Samme gulvplan som config/engo_schedule.json: 21 °C 06–22 (hverdager 12 °C 08–14), ellers 12 °C. Tideler.
+function engoFloorNow(): number {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+  const wd = p.find(x => x.type === 'weekday')!.value, hm = Number(p.find(x => x.type === 'hour')!.value) * 60 + Number(p.find(x => x.type === 'minute')!.value);
+  const work = !['Sat', 'Sun'].includes(wd);
+  if (hm < 360 || hm >= 1320) return 120;
+  if (work && hm >= 480 && hm < 840) return 120;
+  return 210;
+}
 // Engo EONE gulvvarmetermostat Oslo (Zigbee via Tuya-gateway). Kun av/på og temp_set 5–30 °C (tideler i Tuya).
 const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
 async function tuyaCall(s: Record<string, string>, method: string, path: string, body: unknown, token = ''): Promise<any> {
@@ -279,6 +288,13 @@ async function actTuya(b: any): Promise<Out> {
     const t = Number(b.value);
     if (!Number.isFinite(t) || t < 5 || t > 30 || Math.round(t * 2) !== t * 2) return [{ error: 'temperatur må være 5–30 °C i steg på 0,5' }, 400];
     commands = [{ code: 'temp_set', value: Math.round(t * 10) }];
+  } else if (engo && cmd === 'holiday') {
+    // Ferie: lav gulvgrense, ferietemperatur i 30 dager (avsluttes av «Åpne Oslo»)
+    const t = Number(b.value), f = Number(b.floor ?? 5);
+    if (!(t >= 5 && t <= 20) || !(f >= 5 && f <= 15)) return [{ error: 'ferie: temp 5–20 og gulv 5–15 °C' }, 400];
+    commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }, { code: 'run_mode', value: 'holiday' }];
+  } else if (engo && cmd === 'program') {
+    commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: engoFloorNow() }];
   } else if (engo && (cmd === 'floor_max' || cmd === 'floor_min')) {
     // Gulvgrenser: maks 18–28 °C (beskytter gulvet), min 5–22 °C. Steg 0,5.
     const t = Number(b.value), [lo, hi] = cmd === 'floor_max' ? [18, 28] : [5, 22];
@@ -364,8 +380,8 @@ async function actDispatch(email: string, b: any): Promise<Out> {
 // ---------- Scener fra Homey (Steng/Åpne), faste verdier, samme som knappene på siden ----------
 // Åpne Arendal finnes ikke: der kan bare Adax styres, og det er avgjort at det ikke trengs.
 const SCENES: Record<string, any> = {
-  close: { oslo: { mt: 12, ax: 12, dk: 14, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
-  open: { arendal: { ax: 20, sa: 24, vent: { airflow: 3, temp: 20 } }, oslo: { sched: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
+  close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 16, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
+  open: { arendal: { ax: 20, sa: 24, vent: { airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
 };
 const placeOf = (site: string, name: string) => /drivhus|oppvarmet/i.test((site || '') + ' ' + (name || '')) ? 'drivhus' : /oslo/i.test(site || '') ? 'oslo' : 'arendal';
 async function siteJson(name: string): Promise<any> { const r = (await sql('select body from site_files where name = $1', [name]))[0]; return r ? JSON.parse(r.body) : {}; }
@@ -411,6 +427,10 @@ async function runScene(scene: string, place: string): Promise<Out> {
   const lanes: Promise<void>[] = [];
   if (c.sa != null) lanes.push((async () => { try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
   if (scene === 'close' ? c.mt != null : c.sched) lanes.push((async () => { for (const t of mts) await step(t.name + (scene === 'close' ? ' til ' + c.mt + ' °C' : ' tilbake til timeplan'), scene === 'close' ? { act: 'microtemp', serial: t.serial, cmd: 'temp', value: c.mt } : { act: 'microtemp', serial: t.serial, cmd: 'schedule' }); })());
+  if (c.engo) lanes.push((async () => {
+    if (scene === 'close') await step(`Gulvvarme gang: ferie (${c.engo.holiday} °C, gulv min ${c.engo.floor} °C)`, { act: 'tuya', dev: 'engo', cmd: 'holiday', value: c.engo.holiday, floor: c.engo.floor });
+    else await step('Gulvvarme gang: tilbake til ukeprogram og gulvplan', { act: 'tuya', dev: 'engo', cmd: 'program' });
+  })());
   if (c.vent) lanes.push((async () => { for (const f of ['airflow', 'temp']) if (c.vent[f] != null) { try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
   lanes.push((async () => { for (const r of rooms) { const v = typeof c.ax === 'number' ? c.ax : c.ax[r.id]; if (v != null) await step(r.name + ' (Adax) til ' + v + ' °C', { act: 'adax', room: r.id, target: v }); } })());
   lanes.push((async () => {

@@ -28,6 +28,8 @@ def main():
     dev = cfg["device"]
     token = call("GET", "/v1.0/token?grant_type=1")["access_token"]
     st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
+    if st.get("run_mode") == "holiday":
+        print("Termostaten står på ferie, tidsplanen hopper over"); return
     cur = st.get(t["code"])
     print(f"{now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['code']}={t['value']} (står nå {cur})")
     if cur != t["value"]:
