@@ -50,7 +50,7 @@ def main():
         call("POST", f"/v1.0/devices/{dev}/commands", {"commands": cfg["fixed"]}, token)
         print("Satt fast:", cfg["fixed"])
     for tm in cfg["timers"]:
-        body = {"name": "smarthus: " + tm["alias"], "background": "", "match_type": 1,
+        body = {"name": "smarthus: " + tm["alias"], "background": "https://images.tuyaeu.com/smart/rule/cover/house.png", "match_type": 1,
                 "conditions": [{"entity_type": 6, "entity_id": "timer", "order_num": 1,
                                 "display": {"date": "", "time": tm["time"], "loops": tm["loops"], "timezone_id": TZ}}],
                 "actions": [{"entity_id": dev, "action_executor": "dpIssue", "executor_property": {tm["code"]: tm["value"]}}]}
