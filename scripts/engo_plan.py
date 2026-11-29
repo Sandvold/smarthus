@@ -1,0 +1,42 @@
+"""Kjører tidsplanen i config/engo_schedule.json for Engo-termostaten (gulvvarme gang Oslo).
+Startes av GitHub Actions rundt hvert skifte. Finner hvilken verdi som skal gjelde nå (Oslo-tid)
+og sender den bare hvis termostaten står på noe annet. Trygt å kjøre mange ganger."""
+import datetime as dt, json, os, sys
+from zoneinfo import ZoneInfo
+sys.path.insert(0, os.path.dirname(__file__))
+from tuya_timers import call
+
+def wanted(cfg, now):
+    # Gå bakover dag for dag til vi finner siste skifte før nå
+    for back in range(0, 8):
+        day = now - dt.timedelta(days=back)
+        idx = (day.weekday() + 1) % 7  # loops: søndag først
+        cands = [t for t in cfg["timers"] if t["loops"][idx] == "1"]
+        cands = [t for t in cands if back > 0 or t["time"] <= now.strftime("%H:%M")]
+        if cands:
+            return max(cands, key=lambda t: t["time"])
+    return None
+
+def main():
+    cfg = json.load(open("config/engo_schedule.json"))
+    if cfg.get("paused"):
+        print("Tidsplanen er satt på pause"); return
+    now = dt.datetime.now(ZoneInfo("Europe/Oslo"))
+    t = wanted(cfg, now)
+    if not t:
+        print("Ingen regel"); return
+    dev = cfg["device"]
+    token = call("GET", "/v1.0/token?grant_type=1")["access_token"]
+    st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
+    cur = st.get(t["code"])
+    print(f"{now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['code']}={t['value']} (står nå {cur})")
+    if cur != t["value"]:
+        call("POST", f"/v1.0/devices/{dev}/commands", {"commands": [{"code": t["code"], "value": t["value"]}]}, token)
+        print("Sendt")
+    for f in cfg.get("fixed", []):
+        if st.get(f["code"]) != f["value"]:
+            call("POST", f"/v1.0/devices/{dev}/commands", {"commands": [f]}, token)
+            print("Rettet fast verdi", f)
+
+if __name__ == "__main__":
+    main()
