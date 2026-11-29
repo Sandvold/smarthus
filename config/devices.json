@@ -57,7 +57,11 @@
    "run_mode",
    "child_lock",
    "sensor_error",
-   "humidity"
+   "humidity",
+   "max_heat_temp_set_f",
+   "min_heat_temp_set_f",
+   "warm_floor",
+   "control_algorithm"
   ]
  }
 ]

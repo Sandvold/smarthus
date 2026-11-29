@@ -279,6 +279,11 @@ async function actTuya(b: any): Promise<Out> {
     const t = Number(b.value);
     if (!Number.isFinite(t) || t < 5 || t > 30 || Math.round(t * 2) !== t * 2) return [{ error: 'temperatur må være 5–30 °C i steg på 0,5' }, 400];
     commands = [{ code: 'temp_set', value: Math.round(t * 10) }];
+  } else if (engo && (cmd === 'floor_max' || cmd === 'floor_min')) {
+    // Gulvgrenser: maks 18–28 °C (beskytter gulvet), min 5–22 °C. Steg 0,5.
+    const t = Number(b.value), [lo, hi] = cmd === 'floor_max' ? [18, 28] : [5, 22];
+    if (!Number.isFinite(t) || t < lo || t > hi || Math.round(t * 2) !== t * 2) return [{ error: `gulvgrense må være ${lo}–${hi} °C i steg på 0,5` }, 400];
+    commands = [{ code: cmd === 'floor_max' ? 'max_heat_temp_set_f' : 'min_heat_temp_set_f', value: Math.round(t * 10) }];
   } else if (cmd === 'temp') {
     const t = Number(b.value);
     if (!Number.isInteger(t) || t < 5 || t > 80) return [{ error: 'temperatur må være et helt tall 5–80 °C' }, 400];
@@ -295,7 +300,9 @@ async function actTuya(b: any): Promise<Out> {
   const st = await tuyaCall(s, 'GET', `/v1.0/devices/${dev}/status`, undefined, token);
   const get = (c: string) => (st.result || []).find((x: any) => x.code === c)?.value;
   const ts = get('temp_set');
-  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof ts === 'number' ? (engo ? ts / 10 : ts) : null }, 200];
+  const fx = get('max_heat_temp_set_f'), fn = get('min_heat_temp_set_f');
+  if (engo && cmd === 'floor_min' && typeof fx === 'number' && Math.round(Number(b.value) * 10) >= fx) { /* termostaten avgjør; vi bare rapporterer */ }
+  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof ts === 'number' ? (engo ? ts / 10 : ts) : null, fmax: typeof fx === 'number' ? fx / 10 : null, fmin: typeof fn === 'number' ? fn / 10 : null }, 200];
 }
 
 
