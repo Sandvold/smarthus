@@ -22,38 +22,48 @@ def call(method, path, body=None, token=""):
     return r.get("result")
 
 def main():
+    """Tidsplanen legges inn som automasjoner (scene-API, tidsbetingelse) i hjemmet til enheten.
+    Gamle automasjoner med navn som starter med «smarthus:» slettes først, så skriptet kan kjøres på nytt."""
     cfg = json.load(open("config/engo_schedule.json"))
     dev = cfg["device"]
     token = call("GET", "/v1.0/token?grant_type=1")["access_token"]
-    def show():
-        res = call("GET", f"/v2.0/cloud/timer/device/{dev}", token=token) or []
-        res = res if isinstance(res, list) else res.get("groups", res.get("list", [res]))
-        print(json.dumps(res, ensure_ascii=False, indent=1))
-        return res
-    cur = show()
+    uid = call("GET", f"/v1.0/devices/{dev}", token=token)["uid"]
+    homes = call("GET", f"/v1.0/users/{uid}/homes", token=token)
+    print("Hjem:", [(h.get("home_id"), h.get("name")) for h in homes])
+    home = None
+    for h in homes:
+        devs = call("GET", f"/v1.0/homes/{h['home_id']}/devices", token=token) or []
+        if any(d.get("id") == dev for d in devs):
+            home = h["home_id"]; break
+    home = home or homes[0]["home_id"]
+    print("Bruker hjem", home)
+    autos = call("GET", f"/v1.0/homes/{home}/automations", token=token) or []
+    for a in autos:
+        print(" -", a.get("automation_id") or a.get("id"), a.get("name"), "på" if a.get("enabled") else "av")
     if sys.argv[1:] == ["vis"]:
         return
-    ids = []
-    def walk(x):
-        if isinstance(x, dict):
-            if str(x.get("alias_name", "")).startswith("smarthus:") and x.get("timer_id"): ids.append(str(x["timer_id"]))
-            for v in x.values(): walk(v)
-        elif isinstance(x, list):
-            for v in x: walk(v)
-    walk(cur)
-    if ids:
-        call("DELETE", f"/v2.0/cloud/timer/device/{dev}/batch?timer_ids={','.join(ids)}", token=token)
-        print("Slettet", len(ids), "gamle timere")
+    for a in autos:
+        if str(a.get("name", "")).startswith("smarthus:"):
+            call("DELETE", f"/v1.0/homes/{home}/automations/{a.get('automation_id') or a.get('id')}", token=token)
+            print("Slettet", a.get("name"))
     if cfg.get("fixed"):
         call("POST", f"/v1.0/devices/{dev}/commands", {"commands": cfg["fixed"]}, token)
         print("Satt fast:", cfg["fixed"])
     for tm in cfg["timers"]:
-        body = {"alias_name": "smarthus:" + tm["alias"], "time": tm["time"], "timezone_id": TZ, "loops": tm["loops"],
-                "functions": [{"code": tm["code"], "value": tm["value"]}]}
-        call("POST", f"/v2.0/cloud/timer/device/{dev}", body, token)
-        print("La inn", tm["time"], tm["loops"], tm["code"], tm["value"])
+        body = {"name": "smarthus: " + tm["alias"], "background": "", "match_type": 1,
+                "conditions": [{"entity_type": 6, "entity_id": "timer", "order_num": 1,
+                                "display": {"date": "", "time": tm["time"], "loops": tm["loops"], "timezone_id": TZ}}],
+                "actions": [{"entity_id": dev, "action_executor": "dpIssue", "executor_property": {tm["code"]: tm["value"]}}]}
+        r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
+        aid = r if isinstance(r, str) else (r or {}).get("automation_id") or (r or {}).get("id")
+        try:
+            call("PUT", f"/v1.0/homes/{home}/automations/{aid}/actions/enable", token=token)
+        except Exception as e:
+            print("  (aktivering:", e, ")")
+        print("La inn", tm["time"], tm["loops"], tm["code"], tm["value"], "->", aid)
     print("== Etter")
-    show()
+    for a in call("GET", f"/v1.0/homes/{home}/automations", token=token) or []:
+        print(" -", a.get("name"), "på" if a.get("enabled") else "av")
 
 if __name__ == "__main__":
     main()
