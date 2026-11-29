@@ -6,6 +6,14 @@ from collect import call
 
 dev = sys.argv[1]
 token = call("/v1.0/token?grant_type=1")["access_token"]
+if dev == "list":
+    # Lister alle enheter på kontoen (uid hentes fra en kjent enhet)
+    known = json.load(open("config/devices.json"))[0]["id"]
+    uid = call(f"/v1.0/devices/{known}", token)["uid"]
+    for d in call(f"/v1.0/users/{uid}/devices", token):
+        print(d.get("id"), "|", d.get("name"), "|", d.get("category"), "|", d.get("product_name"),
+              "|", "online" if d.get("online") else "offline", "|", "sub" if d.get("sub") else "")
+    sys.exit(0)
 for title, path in [
     ("INFO", f"/v1.0/devices/{dev}"),
     ("STATUS", f"/v2.0/cloud/thing/{dev}/shadow/properties"),
