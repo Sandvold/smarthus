@@ -12,8 +12,8 @@
    "time": "06:00",
    "loops": "1111111",
    "code": "min_heat_temp_set_f",
-   "value": 210,
-   "alias": "gulv min 21 (alle dager)",
+   "value": 200,
+   "alias": "gulv min 20 (alle dager)",
    "dp": 103
   },
   {
@@ -28,8 +28,8 @@
    "time": "14:00",
    "loops": "0111110",
    "code": "min_heat_temp_set_f",
-   "value": 210,
-   "alias": "gulv min 21 (hverdager, hjem)",
+   "value": 200,
+   "alias": "gulv min 20 (hverdager, hjem)",
    "dp": 103
   },
   {
