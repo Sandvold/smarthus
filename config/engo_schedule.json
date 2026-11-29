@@ -1,11 +1,44 @@
 {
  "device": "bfe83cd6a52d86835dpyed",
  "note": "Gulvvarme gang Oslo. loops: 7 tegn, søndag først (1000000 = søndag). Verdier i tideler °C.",
- "fixed": [{"code": "max_heat_temp_set_f", "value": 250}],
+ "fixed": [
+  {
+   "code": "max_heat_temp_set_f",
+   "value": 250
+  }
+ ],
  "timers": [
-  {"time": "06:00", "loops": "1111111", "code": "min_heat_temp_set_f", "value": 210, "alias": "gulv min 21 (alle dager)"},
-  {"time": "08:00", "loops": "0111110", "code": "min_heat_temp_set_f", "value": 120, "alias": "gulv min 12 (hverdager, jobb)"},
-  {"time": "14:00", "loops": "0111110", "code": "min_heat_temp_set_f", "value": 210, "alias": "gulv min 21 (hverdager, hjem)"},
-  {"time": "22:00", "loops": "1111111", "code": "min_heat_temp_set_f", "value": 120, "alias": "gulv min 12 (natt)"}
+  {
+   "time": "06:00",
+   "loops": "1111111",
+   "code": "min_heat_temp_set_f",
+   "value": 210,
+   "alias": "gulv min 21 (alle dager)",
+   "dp": 103
+  },
+  {
+   "time": "08:00",
+   "loops": "0111110",
+   "code": "min_heat_temp_set_f",
+   "value": 120,
+   "alias": "gulv min 12 (hverdager, jobb)",
+   "dp": 103
+  },
+  {
+   "time": "14:00",
+   "loops": "0111110",
+   "code": "min_heat_temp_set_f",
+   "value": 210,
+   "alias": "gulv min 21 (hverdager, hjem)",
+   "dp": 103
+  },
+  {
+   "time": "22:00",
+   "loops": "1111111",
+   "code": "min_heat_temp_set_f",
+   "value": 120,
+   "alias": "gulv min 12 (natt)",
+   "dp": 103
+  }
  ]
 }

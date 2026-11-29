@@ -57,7 +57,13 @@ def main():
                 "conditions": [{"entity_type": 6, "entity_id": "timer", "order_num": 1,
                                 "display": {"date": "", "time": tm["time"], "loops": tm["loops"], "timezone_id": TZ}}],
                 "actions": [{"entity_id": dev, "action_executor": "dpIssue", "executor_property": {tm["code"]: tm["value"]}}]}
-        r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
+        try:
+            r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
+        except RuntimeError as e:
+            if "2008" not in str(e) or "dp" not in tm: raise
+            print("  kode avvist, prøver dp-id", tm["dp"])
+            body["actions"][0]["executor_property"] = {str(tm["dp"]): tm["value"]}
+            r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
         aid = r if isinstance(r, str) else (r or {}).get("automation_id") or (r or {}).get("id")
         try:
             call("PUT", f"/v1.0/homes/{home}/automations/{aid}/actions/enable", token=token)
