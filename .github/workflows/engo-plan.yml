@@ -1,13 +1,8 @@
 name: Engo tidsplan
 # Skiftene er 06, 08, 14 og 22 Oslo-tid. Cron er UTC, så hvert skifte står med både vintertid (UTC+1) og sommertid (UTC+2).
 # Skriptet finner selv riktig verdi ut fra Oslo-tid og ukedag, så ekstra kjøringer gjør ingenting.
+# Kjøres nå som et steg i innsamlingen (Homey starter den hvert kvarter). GitHubs cron var flere timer forsinket.
 on:
-  schedule:
-    - cron: "3 4,5 * * *"        # 06:00 Oslo (sommer/vinter)
-    - cron: "3 6,7 * * 1-5"      # 08:00 hverdager
-    - cron: "3 12,13 * * 1-5"    # 14:00 hverdager
-    - cron: "3 20,21 * * *"      # 22:00
-    - cron: "41 4,5,6,7,12,13,20,21 * * *"  # reserve hvis GitHub hoppet over en kjøring
   workflow_dispatch:
 permissions:
   contents: read

@@ -17,6 +17,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests "psycopg[binary]"
+      - name: Engo tidsplan (gulvvarme gang Oslo)
+        run: python scripts/engo_plan.py
+        continue-on-error: true
+        env:
+          TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
+          TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
+          TUYA_HOST: ${{ vars.TUYA_HOST }}
       - name: Hent forrige eksport (sparer Neon-trafikk)
         uses: actions/cache@v4
         with:
