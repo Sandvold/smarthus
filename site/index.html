@@ -852,6 +852,10 @@ const AUTH_URL='https://ep-green-sea-bapdvdkk.neonauth.c-8.eu-central-1.aws.neon
 const CTL_URL='https://br-shy-hat-ba72i2iy-ctl.compute.c-8.eu-central-1.aws.neon.tech/';
 const PLUGS={'lumi.54ef441000760552':'Lys drivhus','lumi.54ef441000a0c5c6':'Ventilasjon drivhus','lumi.54ef441000efb484':'Varme drivhus'};
 let FILES=null,AUTHC=null;
+const IDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('smarthus',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+ const tx=(m,f)=>db().then(d=>new Promise((res,rej)=>{const t=d.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+ return{get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k))}})();
+async function gunz(b64){const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
 async function getTok(){const isJ=t=>typeof t==='string'&&t.split('.').length===3;let t=null;
  try{const s=await AUTHC.getSession();t=s&&s.data&&s.data.session&&s.data.session.token}catch(e){}
  if(!isJ(t)){try{const x=await AUTHC.token?.();t=x&&x.data&&x.data.token}catch(e){}}
@@ -934,10 +938,18 @@ function start(){Promise.all([J('homey.json'),J('gardena.json'),J('adax.json'),J
  if(!isJ(tok)){tok=null;try{const t=await AUTHC.getJWTToken();tok=t;dbg.push('getJWT:'+(isJ(tok)?'ok':'tom'))}catch(e){dbg.push('getJWT:feil')}}
  if(!isJ(tok)){tok=null;try{const r0=await fetch(AUTH_URL+'/token',{credentials:'include'});dbg.push('/token:'+r0.status);if(r0.ok){const j0=await r0.json();tok=j0.token||null}const h=r0.headers.get('set-auth-jwt');if(!tok&&h)tok=h}catch(e){dbg.push('/token:feil')}}
  if(!isJ(tok)){loginScreen('Fikk ikke token ('+dbg.join(', ')+'). Logg ut og inn på nytt.',true);return}
- let r;try{r=await fetch(FN_URL,{headers:{authorization:'Bearer '+tok}})}catch(e){m.textContent='Kunne ikke nå datatjenesten';return}
+ // Filene kommer gzip-komprimert og bare de som er endret siden forrige besøk (resten ligger i nettleserens IndexedDB).
+ let cache=null;try{cache=await IDB.get('files')}catch(e){}
+ const since=cache&&cache.ts&&cache.gz&&window.DecompressionStream?cache.ts:null;
+ let r;try{r=await fetch(FN_URL+(since?'?since='+encodeURIComponent(since):''),{headers:{authorization:'Bearer '+tok}})}catch(e){m.textContent='Kunne ikke nå datatjenesten';return}
  if(r.status===403){loginScreen('Denne kontoen har ikke tilgang.',true);return}
  if(!r.ok){m.textContent='Kunne ikke laste data ('+r.status+')';return}
- FILES=(await r.json()).files||{};start()})();
+ const j=await r.json();
+ if(!j.v){FILES=j.files||{};start();return}
+ const gz=Object.assign({},since?cache.gz:{},j.gz||{});for(const n of Object.keys(gz))if(!(j.names||[]).includes(n))delete gz[n];
+ FILES={};let bad=false;for(const [n,b] of Object.entries(gz)){try{FILES[n]=await gunz(b)}catch(e){bad=true}}Object.assign(FILES,j.files||{});
+ try{await IDB.set('files',bad?null:{ts:j.ts,gz})}catch(e){}
+ start()})();
 </script>
 </body>
 </html>

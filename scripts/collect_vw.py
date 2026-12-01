@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(__file__))
 import psycopg
 from vw_euda.client import EudaApiClient, ApiError, AuthError, TooManyRequestsError, NO_CONTENT_SUFFIX
+import incr
+if incr.hourly_skip("site/vw.json", "VW"): sys.exit(0)
 
 OUT = {"error": None, "rows": [], "updated": None}
 FIELDS = {  # kolonne -> feltnavn i datasettet
@@ -59,7 +61,8 @@ if __name__ == "__main__":
         vin = vehicles[0]["vin"]
         ident = c.get_metadata(vin, "partial").get("Identifier") or ""
         files = c.list_datasets(vin, ident, "partial")
-        seen = {r[0] for r in con.execute("select file from vw_readings").fetchall()}
+        names = [f["name"] for f in files if f.get("name")]
+        seen = {r[0] for r in con.execute("select file from vw_readings where file = any(%s)", (names,)).fetchall()}  # bare filene portalen viser nå
         new = [f for f in files if f.get("name") and f["name"] not in seen]
         new.sort(key=lambda f: f.get("createdOn") or f["name"])
         got = 0

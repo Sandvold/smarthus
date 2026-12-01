@@ -1,6 +1,7 @@
 """Henter forbruk og strømpris fra Tibber, lagrer i Neon og skriver site/power.json."""
 import datetime as dt, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__)); import incr
+if incr.hourly_skip("site/power.json", "Tibber"): sys.exit(0)
 import requests, psycopg
 
 TOKEN = os.environ.get("TIBBER_TOKEN")

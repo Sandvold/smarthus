@@ -23,6 +23,8 @@ def tok(data):
     except Exception: return r.status_code, {"raw": r.text[:200]}
 
 cmd = sys.argv[1] if len(sys.argv) > 1 else "collect"
+sys.path.insert(0, os.path.dirname(__file__)); import incr
+if cmd == "collect" and incr.hourly_skip("site/miele.json", "Miele"): sys.exit(0)
 if cmd == "token":
     import re
     code = sys.argv[2].strip()

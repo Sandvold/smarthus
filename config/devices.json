@@ -17,26 +17,11 @@
    "temp_set",
    "temp_top",
    "temp_bottom",
-   "venting_temp",
-   "effluent_temp",
    "around_temp",
-   "coiler_temp",
-   "temp_current",
    "compressor_state",
    "compressor_strength",
    "defrost_state",
-   "fault",
-   "cur_power",
-   "electric_total",
-   "cur_current",
-   "voltage_current",
-   "power_consumption",
-   "b_cur",
-   "c_cur",
-   "bv",
-   "cv",
-   "eviin",
-   "eviout"
+   "fault"
   ]
  },
  {

@@ -54,3 +54,12 @@ def prev_list(path, maxage_h=36):
 
 def window(days):
     return _now() - dt.timedelta(days=days)
+
+def hourly_skip(path, name):
+    """Trege kilder hentes bare én gang i timen (kjøringen rett etter hel time). Ellers beholdes forrige fil fra cachen."""
+    if os.environ.get("FULL_EXPORT") or not os.path.exists(path):
+        return False
+    if _now().minute >= 10:
+        print(f"{name}: hentes bare én gang i timen, beholder forrige fil")
+        return True
+    return False
