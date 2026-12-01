@@ -30,10 +30,10 @@ def main():
     st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
     if st.get("run_mode") == "holiday":
         print("Termostaten står på ferie, tidsplanen hopper over"); return
-    cur = st.get(t["code"])
-    print(f"{now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['code']}={t['value']} (står nå {cur})")
-    if cur != t["value"]:
-        call("POST", f"/v1.0/devices/{dev}/commands", {"commands": [{"code": t["code"], "value": t["value"]}]}, token)
+    diff = [{"code": k, "value": v} for k, v in t["set"].items() if st.get(k) != v]
+    print(f"{now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['set']} (avvik: {[d['code'] for d in diff]})")
+    if diff:
+        call("POST", f"/v1.0/devices/{dev}/commands", {"commands": diff}, token)
         print("Sendt")
     for f in cfg.get("fixed", []):
         if st.get(f["code"]) != f["value"]:

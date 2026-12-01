@@ -1,6 +1,6 @@
 {
  "device": "bfe83cd6a52d86835dpyed",
- "note": "Gulvvarme gang Oslo. loops: 7 tegn, søndag først (1000000 = søndag). Verdier i tideler °C.",
+ "note": "Gulvvarme gang Oslo. loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5).",
  "fixed": [
   {
    "code": "max_heat_temp_set_f",
@@ -11,34 +11,38 @@
   {
    "time": "06:00",
    "loops": "1111111",
-   "code": "min_heat_temp_set_f",
-   "value": 200,
-   "alias": "gulv min 20 (alle dager)",
-   "dp": 103
+   "alias": "gulv min 20 (alle dager) + komfort nivå 3",
+   "set": {
+    "min_heat_temp_set_f": 200,
+    "warm_floor": "3"
+   }
   },
   {
    "time": "08:00",
    "loops": "0111110",
-   "code": "min_heat_temp_set_f",
-   "value": 120,
-   "alias": "gulv min 12 (hverdager, jobb)",
-   "dp": 103
+   "alias": "gulv min 12 (hverdager, jobb) + komfort av",
+   "set": {
+    "min_heat_temp_set_f": 120,
+    "warm_floor": "OFF"
+   }
   },
   {
    "time": "14:00",
    "loops": "0111110",
-   "code": "min_heat_temp_set_f",
-   "value": 200,
-   "alias": "gulv min 20 (hverdager, hjem)",
-   "dp": 103
+   "alias": "gulv min 20 (hverdager, hjem) + komfort nivå 3",
+   "set": {
+    "min_heat_temp_set_f": 200,
+    "warm_floor": "3"
+   }
   },
   {
    "time": "22:00",
    "loops": "1111111",
-   "code": "min_heat_temp_set_f",
-   "value": 120,
-   "alias": "gulv min 12 (natt)",
-   "dp": 103
+   "alias": "gulv min 12 (natt) + komfort av",
+   "set": {
+    "min_heat_temp_set_f": 120,
+    "warm_floor": "OFF"
+   }
   }
  ]
 }
