@@ -3,3 +3,4 @@ ctl/dist/
 ctl/package*.json
 __pycache__/
 *.pyc
+datafn/dist/
