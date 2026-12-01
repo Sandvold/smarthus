@@ -1,4 +1,4 @@
-"""Kjører tidsplanen i config/engo_schedule.json for Engo-termostaten (gulvvarme gang Oslo).
+"""Kjører tidsplanen i config/engo_schedule.json for Engo-termostatene i Oslo (gang og Kristians rom).
 Startes av GitHub Actions rundt hvert skifte. Finner hvilken verdi som skal gjelde nå (Oslo-tid)
 og sender den bare hvis termostaten står på noe annet. Trygt å kjøre mange ganger."""
 import datetime as dt, json, os, sys
@@ -25,13 +25,19 @@ def main():
     t = wanted(cfg, now)
     if not t:
         print("Ingen regel"); return
-    dev = cfg["device"]
     token = call("GET", "/v1.0/token?grant_type=1")["access_token"]
+    for dev, name in (cfg.get("devices") or {cfg["device"]: "Engo"}).items():
+        try:
+            one(cfg, t, now, dev, name, token)
+        except Exception as e:  # én termostat som feiler skal ikke stoppe den andre
+            print(f"{name}: feil {str(e)[:120]}")
+
+def one(cfg, t, now, dev, name, token):
     st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
     if st.get("run_mode") == "holiday":
-        print("Termostaten står på ferie, tidsplanen hopper over"); return
+        print(f"{name}: står på ferie, tidsplanen hopper over"); return
     diff = [{"code": k, "value": v} for k, v in t["set"].items() if st.get(k) != v]
-    print(f"{now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['set']} (avvik: {[d['code'] for d in diff]})")
+    print(f"{name} {now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['set']} (avvik: {[d['code'] for d in diff]})")
     if diff:
         call("POST", f"/v1.0/devices/{dev}/commands", {"commands": diff}, token)
         print("Sendt")

@@ -1,6 +1,10 @@
 {
+ "devices": {
+  "bfe83cd6a52d86835dpyed": "Gang Oslo",
+  "bfdc3a9fc7e8fee00dg4ep": "Kristians rom"
+ },
  "device": "bfe83cd6a52d86835dpyed",
- "note": "Gulvvarme gang Oslo. loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5).",
+ "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py.",
  "fixed": [
   {
    "code": "max_heat_temp_set_f",

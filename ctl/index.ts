@@ -267,7 +267,7 @@ function engoFloorNow(): number {
 }
 // Engo EONE gulvvarmetermostat Oslo (Zigbee via Tuya-gateway). Kun av/på og temp_set 5–30 °C (tideler i Tuya).
 const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
-// Engo i Kristians rom (samme modell). Av/på, temp og gulvgrenser; ferie/program bare for gangen.
+// Engo i Kristians rom (samme modell og samme gulvplan som gangen).
 const TUYA_ENGO_KR = 'bfdc3a9fc7e8fee00dg4ep';
 async function tuyaCall(s: Record<string, string>, method: string, path: string, body: unknown, token = ''): Promise<any> {
   const host = (s.TUYA_HOST || 'https://openapi.tuyaeu.com').replace(/\/$/, '');
@@ -285,7 +285,6 @@ async function tuyaCall(s: Record<string, string>, method: string, path: string,
 async function actTuya(b: any): Promise<Out> {
   const cmd = String(b.cmd), engo = b.dev === 'engo' || b.dev === 'engo_kr', dev = b.dev === 'engo_kr' ? TUYA_ENGO_KR : engo ? TUYA_ENGO : TUYA_HP;
   if (b.dev != null && !engo) return [{ error: 'ukjent enhet' }, 400];
-  if (b.dev === 'engo_kr' && (cmd === 'holiday' || cmd === 'program')) return [{ error: 'ferie/program bare for gangen' }, 400];
   let commands: { code: string; value: unknown }[];
   if (cmd === 'on' || cmd === 'off') commands = [{ code: 'switch', value: cmd === 'on' }];
   else if (engo && cmd === 'temp') {
@@ -436,8 +435,11 @@ async function runScene(scene: string, place: string): Promise<Out> {
   if (c.sa != null) lanes.push((async () => { try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
   if (scene === 'close' ? c.mt != null : c.sched) lanes.push((async () => { for (const t of mts) await step(t.name + (scene === 'close' ? ' til ' + c.mt + ' °C' : ' tilbake til timeplan'), scene === 'close' ? { act: 'microtemp', serial: t.serial, cmd: 'temp', value: c.mt } : { act: 'microtemp', serial: t.serial, cmd: 'schedule' }); })());
   if (c.engo) lanes.push((async () => {
-    if (scene === 'close') await step(`Gulvvarme gang: ferie (${c.engo.holiday} °C, gulv min ${c.engo.floor} °C)`, { act: 'tuya', dev: 'engo', cmd: 'holiday', value: c.engo.holiday, floor: c.engo.floor });
-    else await step('Gulvvarme gang: tilbake til ukeprogram og gulvplan', { act: 'tuya', dev: 'engo', cmd: 'program' });
+    for (const [dev, nm] of [['engo', 'Gulvvarme gang'], ['engo_kr', 'Gulvvarme Kristians rom']]) {
+      if (scene === 'close') await step(`${nm}: ferie (${c.engo.holiday} °C, gulv min ${c.engo.floor} °C)`, { act: 'tuya', dev, cmd: 'holiday', value: c.engo.holiday, floor: c.engo.floor });
+      else await step(`${nm}: tilbake til ukeprogram og gulvplan`, { act: 'tuya', dev, cmd: 'program' });
+      await sleep(3000);
+    }
   })());
   if (c.vent) lanes.push((async () => { for (const f of ['airflow', 'temp']) if (c.vent[f] != null) { try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
   lanes.push((async () => { for (const r of rooms) { const v = typeof c.ax === 'number' ? c.ax : c.ax[r.id]; if (v != null) await step(r.name + ' (Adax) til ' + v + ' °C', { act: 'adax', room: r.id, target: v }); } })());
