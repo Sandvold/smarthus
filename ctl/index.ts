@@ -256,12 +256,12 @@ async function actHomey(b: any): Promise<Out> {
 
 // Tuya: varmepumpe Arendal. Kun av/på (switch) og temperatur (temp_set 5–80).
 const TUYA_HP = 'bfd14e6aab2c5f419al41c';
-// Samme gulvplan som config/engo_schedule.json: 20 °C 06–22 (hverdager 12 °C 08–14), ellers 12 °C. Tideler.
+// Samme gulvplan som config/engo_schedule.json: 20 °C 06–18 (hverdager 12 °C 08–14), ellers 12 °C. Tideler.
 function engoFloorNow(): number {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
   const wd = p.find(x => x.type === 'weekday')!.value, hm = Number(p.find(x => x.type === 'hour')!.value) * 60 + Number(p.find(x => x.type === 'minute')!.value);
   const work = !['Sat', 'Sun'].includes(wd);
-  if (hm < 360 || hm >= 1320) return 120;
+  if (hm < 360 || hm >= 1080) return 120;
   if (work && hm >= 480 && hm < 840) return 120;
   return 200;
 }

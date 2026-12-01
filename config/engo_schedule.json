@@ -40,9 +40,9 @@
    }
   },
   {
-   "time": "22:00",
+   "time": "18:00",
    "loops": "1111111",
-   "alias": "gulv min 12 (natt) + komfort av",
+   "alias": "gulv min 12 (kveld/natt) + komfort av",
    "set": {
     "min_heat_temp_set_f": 120,
     "warm_floor": "OFF"
