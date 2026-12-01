@@ -46,7 +46,10 @@ def predict(kind, c, hz, amb, tw):
 with psycopg.connect(url) as con:
     con.execute("create table if not exists hp_calib (id serial primary key, ts timestamptz not null default now(), hz numeric, amb numeric, t_in numeric, t_out numeric, volt numeric, amp numeric, pf numeric default 0.95, note text)")
     cal = con.execute("select ts,hz,amb,t_in,t_out,volt,amp,coalesce(pf,%s),note from hp_calib order by ts", (DEFAULT_PF,)).fetchall()
-    rd = con.execute("select ts, props from readings where kind='heatpump' and site='Arendal' and ts > now() - interval '35 days' order by ts").fetchall()
+    # Hent bare de fire feltene modellen bruker (hele props er ~470 byte per rad og kostet ~0,5 MB Neon-trafikk per kjøring)
+    rd = con.execute("""select ts, jsonb_build_object('compressor_strength', props->'compressor_strength', 'compressor_state', props->'compressor_state',
+        'around_temp', props->'around_temp', 'temp_bottom', props->'temp_bottom') from readings
+        where kind='heatpump' and site='Arendal' and ts > now() - interval '35 days' order by ts""").fetchall()
 
 pts = [dict(ts=r[0].isoformat(), hz=float(r[1]), amb=float(r[2]), tw=float(r[3]), tout=None if r[4] is None else float(r[4]),
             v=float(r[5]), a=float(r[6]), w=float(r[5]) * float(r[6]) * float(r[7]), note=r[8]) for r in cal if r[1] is not None and r[5] is not None]

@@ -1,4 +1,5 @@
 """Henter status fra Zaptec-laderen, lagrer i Neon og skriver site/zaptec.json."""
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(__file__)); import incr
 import json, os, sys
 import requests, psycopg
 
@@ -28,10 +29,12 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
     for r in rows:
         con.execute("insert into zaptec_readings (charger_id,name,online,mode,power_w,session_kwh,v1,i1,i2,i3) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", r)
     out = {}
-    for cid, name, ts, on, mo, pw, se in con.execute("select charger_id,name,ts,online,mode,power_w,session_kwh from zaptec_readings where ts > now() - interval '30 days' order by ts").fetchall():
+    PREV, SINCE = incr.prev_entities("site/zaptec.json", "chargers", lambda e: e.get("id"))
+    for cid, name, ts, on, mo, pw, se in con.execute("select charger_id,name,ts,online,mode,power_w,session_kwh from zaptec_readings where ts > %s order by ts", (SINCE or incr.window(30),)).fetchall():
         d = out.setdefault(cid, {"id": cid, "name": name, "site": SITE, "rows": []})
         f = lambda x: None if x is None else float(x)
         d["rows"].append({"t": ts.isoformat(), "on": f(on), "m": f(mo), "w": f(pw), "kwh": f(se)})
 os.makedirs("site", exist_ok=True)
+out = incr.merge(out, PREV, 30)
 json.dump({"chargers": list(out.values())}, open("site/zaptec.json", "w"))
 print("Zaptec: ladere", len(rows))

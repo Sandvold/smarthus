@@ -1,5 +1,6 @@
 """Henter sanntidseffekt fra Tibber Pulse (kort tilkobling til websocket), lagrer i Neon og skriver site/pulse.json."""
 import json, os, sys, threading, time
+sys.path.insert(0, os.path.dirname(__file__)); import incr
 import requests, psycopg
 
 TOKEN = os.environ.get("TIBBER_TOKEN")
@@ -59,6 +60,7 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
         w numeric, min_w numeric, max_w numeric, avg_w numeric, acc_kwh numeric, v1 numeric, i1 numeric, i2 numeric, i3 numeric, n int)""")
     con.execute("create index if not exists pulse_ts on pulse_readings (ts)")
     out = []
+    PREV, SINCE = incr.prev_entities("site/pulse.json", "homes", lambda e: e.get("name"))
     for i, h in enumerate(homes):
         c = home_cfg(h["id"], i); s = res[h["id"]]; ms = s.get("msgs") or []
         if ms:
@@ -68,10 +70,11 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
                 con.execute("insert into pulse_readings (home_id,site,w,min_w,max_w,avg_w,acc_kwh,v1,i1,i2,i3,n) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (h["id"], c["site"], sum(p)/len(p), min(p), max(p), l.get("averagePower"), l.get("accumulatedConsumption"),
                      l.get("voltagePhase1"), l.get("currentL1"), l.get("currentL2"), l.get("currentL3"), len(p)))
-        rows = con.execute("select ts,w,min_w,max_w,i1,i2,i3,v1 from pulse_readings where home_id=%s and ts > now() - interval '30 days' order by ts", (h["id"],)).fetchall()
+        rows = con.execute("select ts,w,min_w,max_w,i1,i2,i3,v1 from pulse_readings where home_id=%s and ts > %s order by ts", (h["id"], SINCE or incr.window(30))).fetchall()
         f = lambda x: None if x is None else float(x)
         out.append({"name": c["name"], "site": c["site"], "enabled": s["enabled"], "error": s.get("error"), "msgs": len(ms),
                     "rows": [{"t": a.isoformat(), "w": f(b), "min": f(mn), "max": f(mx), "i": [f(x) for x in (i1, i2, i3)], "v": f(v1)} for a, b, mn, mx, i1, i2, i3, v1 in rows]})
         print(f"Pulse {c['name']}: aktiv={s['enabled']} meldinger={len(ms)} feil={s.get('error')}")
 os.makedirs("site", exist_ok=True)
+out = list(incr.merge({o["name"]: o for o in out}, PREV, 30).values())
 json.dump({"homes": out}, open("site/pulse.json", "w"))

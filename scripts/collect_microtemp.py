@@ -1,4 +1,5 @@
 """Henter gulvvarmetermostater fra Microtemp/OJ Electronics-skyen (uoffisielt API), lagrer i Neon og skriver site/microtemp.json."""
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(__file__)); import incr
 import json, os, sys
 import requests, psycopg
 
@@ -60,10 +61,11 @@ try:
                         (t["serial"], t["name"], t["room"], t["floor"], t["set"], t["heating"], t["mode"]))
         out = {}
         f = lambda x: None if x is None else float(x)
-        for s, n, ts, ro, fl, st, he, mo in con.execute("select serial,name,ts,room,floor,setpoint,heating,mode from microtemp_readings where ts > now() - interval '30 days' order by ts").fetchall():
+        PREV, SINCE = incr.prev_entities("site/microtemp.json", "thermostats", lambda e: e.get("serial"))
+        for s, n, ts, ro, fl, st, he, mo in con.execute("select serial,name,ts,room,floor,setpoint,heating,mode from microtemp_readings where ts > %s order by ts", (SINCE or incr.window(30),)).fetchall():
             d = out.setdefault(s, {"serial": s, "name": n, "site": SITE, "rows": []})
             d["rows"].append({"t": ts.isoformat(), "room": f(ro), "floor": f(fl), "set": f(st), "heat": he, "mode": mo})
-    OUT["thermostats"] = list(out.values())
+    OUT["thermostats"] = list(incr.merge(out, PREV, 30).values())
     if not found:
         OUT["error"] = "Innlogging OK, men ingen termostater i svaret."
     print("Microtemp: termostater", len(found))

@@ -1,5 +1,6 @@
 """Henter forbruk og strømpris fra Tibber, lagrer i Neon og skriver site/power.json."""
 import datetime as dt, json, os, sys
+sys.path.insert(0, os.path.dirname(__file__)); import incr
 import requests, psycopg
 
 TOKEN = os.environ.get("TIBBER_TOKEN")
@@ -34,6 +35,15 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
     con.execute("""create table if not exists price_hourly (home_id text not null,
         starts_at timestamptz not null, total numeric, primary key (home_id, starts_at))""")
     out = []
+    PREVH = {}
+    if not os.environ.get("FULL_EXPORT"):
+        try:
+            _p = json.load(open("site/power.json"))["homes"]
+            _last = max(dt.datetime.fromisoformat(r["from"]) for h_ in _p for r in h_["hourly"])
+            if dt.datetime.now(dt.timezone.utc) - _last < dt.timedelta(hours=36):
+                PREVH = {h_["name"]: h_["hourly"] for h_ in _p}
+        except Exception:
+            PREVH = {}
     for i, h in enumerate(homes):
         c = home_cfg(h["id"], i)
         last = con.execute("select max(ts_from) from power_hourly where home_id=%s", (h["id"],)).fetchone()[0]
@@ -53,12 +63,18 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
                 con.execute("""insert into price_hourly (home_id,starts_at,total) values (%s,%s,%s)
                     on conflict (home_id, starts_at) do update set total=excluded.total""",
                     (h["id"], p["startsAt"], p["total"]))
+        old = PREVH.get(c["name"])
+        since = incr.window(4) if old else incr.window(120)  # siste 4 døgn leses alltid på nytt (Tibber retter tall)
         hourly = con.execute("""select ts_from, kwh, cost from power_hourly where home_id=%s
-            and ts_from > now() - interval '120 days' order by ts_from""", (h["id"],)).fetchall()
+            and ts_from > %s order by ts_from""", (h["id"], since)).fetchall()
         prices = con.execute("""select starts_at, total from price_hourly where home_id=%s
             and starts_at > now() - interval '2 days' order by starts_at""", (h["id"],)).fetchall()
+        new = [{"from": a.isoformat(), "kwh": float(b), "cost": None if cc is None else float(cc)} for a, b, cc in hourly]
+        if old:
+            cut, keep = incr.window(120), since
+            new = [r for r in old if keep > dt.datetime.fromisoformat(r["from"]) >= cut] + new
         out.append({"name": c["name"], "site": c["site"],
-                    "hourly": [{"from": a.isoformat(), "kwh": float(b), "cost": None if cc is None else float(cc)} for a, b, cc in hourly],
+                    "hourly": new,
                     "prices": [{"from": a.isoformat(), "total": float(b)} for a, b in prices]})
 
 os.makedirs("site", exist_ok=True)

@@ -1,4 +1,5 @@
 """Henter Systemair SAVE-ventilasjon via Homesolutions-skyen (uoffisielt GraphQL, OIDC passordinnlogging). Skriver site/systemair.json."""
+import sys as _s, os as _o; _s.path.insert(0, _o.path.dirname(__file__)); import incr
 import json, os, re, sys
 import requests, psycopg
 sys.path.insert(0, os.path.dirname(__file__))
@@ -87,10 +88,11 @@ try:
         for did, n, regs in rows:
             if regs: con.execute("insert into systemair_readings (device_id,name,regs) values (%s,%s,%s::jsonb)", (did, n, json.dumps(regs)))
         out = {}
-        for did, n, ts, regs in con.execute("select device_id,name,ts,regs from systemair_readings where ts > now() - interval '30 days' order by ts").fetchall():
+        PREV, SINCE = incr.prev_entities("site/systemair.json", "devices", lambda e: e.get("id"))
+        for did, n, ts, regs in con.execute("select device_id,name,ts,regs from systemair_readings where ts > %s order by ts", (SINCE or incr.window(30),)).fetchall():
             o = out.setdefault(did, {"id": did, "name": n, "site": SITE, "rows": []})
             o["rows"].append({"t": ts.isoformat(), "r": regs})
-        OUT["devices"] = list(out.values())
+        OUT["devices"] = list(incr.merge(out, PREV, 30).values())
 except Exception as e:
     OUT["error"] = f"{type(e).__name__}: {str(e)[:200]}"; print(OUT["error"])
 done()
