@@ -1,6 +1,7 @@
 """Laster site/*.json opp i Neon (tabell site_files), så de kan leveres bak innlogging.
 Lagrer også en gzip-komprimert kopi (gz, base64) som funksjonen «data» sender til nettleseren,
-og laster bare opp filer som faktisk er endret (md5), så nettleseren bare henter det som er nytt."""
+og laster bare opp filer som faktisk er endret (md5), så nettleseren bare henter det som er nytt.
+Med filnavn som argument lastes bare de opp (brukes av homey.yml, som har gamle kopier av de andre filene)."""
 import base64, glob, gzip, hashlib, os, sys, psycopg
 url = os.environ.get("NEON_DATABASE_URL")
 if not url:
@@ -11,7 +12,8 @@ with psycopg.connect(url) as con:
     con.execute("alter table site_files add column if not exists md5 text")
     have = dict(con.execute("select name, md5 from site_files where gz is not null").fetchall())
     n = skip = 0; raw = packed = 0
-    for p in sorted(glob.glob("site/*.json")):
+    files = sys.argv[1:] or sorted(glob.glob("site/*.json"))  # valgfritt: bare navngitte filer
+    for p in files:
         name = os.path.basename(p)
         body = open(p, encoding="utf-8").read()
         h = hashlib.md5(body.encode()).hexdigest()

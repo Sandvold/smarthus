@@ -20,13 +20,19 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install "psycopg[binary]"
+      - name: Hent forrige eksport fra innsamlingen (bare lesing, sparer Neon-trafikk)
+        uses: actions/cache/restore@v4
+        with:
+          path: site/*.json
+          key: site-json-${{ github.run_id }}
+          restore-keys: site-json-
       - run: python scripts/ingest_homey.py "$GITHUB_EVENT_PATH"
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/export_homey.py
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      - run: python scripts/upload_site.py
+      - run: python scripts/upload_site.py site/homey.json
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - name: Start Salus-køen hvis det ligger kommandoer der
