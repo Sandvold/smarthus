@@ -52,5 +52,13 @@
     "warm_floor": "OFF"
    }
   }
- ]
+ ],
+ "overrides": {
+  "bfdc3a9fc7e8fee00dg4ep": {
+   "min_heat_temp_set_f": {
+    "120": 160
+   },
+   "_merk": "Kristians rom: tynn isopor (ingen Glava) -> nattsenking 16 °C i stedet for 12. Test fra 3. des (alt. 1), deretter 1 uke med tidligere start (alt. 2)."
+  }
+ }
 }

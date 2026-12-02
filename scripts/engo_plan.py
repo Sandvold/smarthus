@@ -36,8 +36,12 @@ def one(cfg, t, now, dev, name, token):
     st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
     if st.get("run_mode") == "holiday":
         print(f"{name}: står på ferie, tidsplanen hopper over"); return
-    diff = [{"code": k, "value": v} for k, v in t["set"].items() if st.get(k) != v]
-    print(f"{name} {now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {t['set']} (avvik: {[d['code'] for d in diff]})")
+    want = dict(t["set"])
+    for k, m in cfg.get("overrides", {}).get(dev, {}).items():  # egne verdier per termostat, f.eks. høyere nattsenking
+        if k in want and isinstance(m, dict) and str(want[k]) in m:
+            want[k] = m[str(want[k])]
+    diff = [{"code": k, "value": v} for k, v in want.items() if st.get(k) != v]
+    print(f"{name} {now:%a %H:%M}: regel {t['time']} «{t['alias']}» -> {want} (avvik: {[d['code'] for d in diff]})")
     if diff:
         call("POST", f"/v1.0/devices/{dev}/commands", {"commands": diff}, token)
         print("Sendt")

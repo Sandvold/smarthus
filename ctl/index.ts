@@ -297,7 +297,7 @@ async function actTuya(b: any): Promise<Out> {
     if (!(t >= 5 && t <= 20) || !(f >= 5 && f <= 15)) return [{ error: 'ferie: temp 5–20 og gulv 5–15 °C' }, 400];
     commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'warm_floor', value: 'OFF' }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }, { code: 'run_mode', value: 'holiday' }];
   } else if (engo && cmd === 'program') {
-    { const fl = engoFloorNow(); commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl }, { code: 'warm_floor', value: fl >= 200 ? '3' : 'OFF' }]; }
+    { let fl = engoFloorNow(); if (b.dev === 'engo_kr' && fl === 120) fl = 160; commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl }, { code: 'warm_floor', value: fl >= 200 ? '3' : 'OFF' }]; }
   } else if (engo && (cmd === 'floor_max' || cmd === 'floor_min')) {
     // Gulvgrenser: maks 18–28 °C (beskytter gulvet), min 5–22 °C. Steg 0,5.
     const t = Number(b.value), [lo, hi] = cmd === 'floor_max' ? [18, 28] : [5, 22];
