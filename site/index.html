@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0d0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Smarthus">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Smarthus</title>
 <style>
 :root{--bg:#0a0d0c;--card:#141917;--tile:#1a211f;--fg:#f2f1ee;--mut:#98a39d;--grid:#262e2b;--warn:#e3b252;--bad:#f0866a;--ok:#8fc58a;--acc:#7eaddb;--oslo:#7eaddb;--arendal:#8fc58a;--drivhus:#e3b252;--pl:var(--acc)}
@@ -12,7 +18,9 @@ html{background:var(--bg)}
 body{background:radial-gradient(900px 420px at 88% -8%,#24485a55,transparent 62%),radial-gradient(800px 460px at -8% 6%,#2f5a3544,transparent 58%),var(--bg);background-attachment:fixed;color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:14px 14px 120px;max-width:1100px;margin-inline:auto}
 h1{font-size:22px;margin:0;letter-spacing:-.02em}h2{font-size:16px;margin:0 0 8px}h3{font-size:12px;color:var(--mut);font-weight:600;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.07em}
 button,select,input{font:inherit;color:var(--fg)}button{cursor:pointer}
-select,input[type=text]{background:#ffffff0a;border:1px solid var(--grid);border-radius:10px;padding:8px 10px}
+select,input[type=text],input[type=number],input[type=time]{background:#ffffff0a;border:1px solid var(--grid);border-radius:10px;padding:7px 9px;color-scheme:dark}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:8px 0}.frm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.pr-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--grid)}.pr-row:last-child{border:0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.02em}
 .logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,var(--oslo),var(--arendal) 60%,var(--drivhus));display:grid;place-items:center;box-shadow:0 6px 18px #0008}
@@ -20,7 +28,7 @@ select,input[type=text]{background:#ffffff0a;border:1px solid var(--grid);border
 .top .s{text-align:right}
 .top select{padding:5px 8px;font-size:13px}
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:20;display:flex;gap:2px;background:#101614e8;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid #ffffff14;border-radius:24px;padding:6px;box-shadow:0 14px 40px #000b;max-width:calc(100% - 16px)}
-.nav button{background:none;border:0;border-radius:18px;padding:8px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);min-width:62px;position:relative;transition:background .15s,color .15s}
+.nav button{background:none;border:0;border-radius:18px;padding:8px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);min-width:54px;position:relative;transition:background .15s,color .15s}
 .nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .nav button.on{background:#ffffff14;color:var(--fg)}
 .nav button.on svg{stroke:var(--pl)}
@@ -122,7 +130,7 @@ const ago=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return m<2?'nå
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const PLACES={oslo:'Oslo',arendal:'Arendal',drivhus:'Drivhus',bil:'Bil',alle:'Alle steder'};
 const placeOf=(site,name)=>/drivhus|oppvarmet/i.test((site||'')+' '+(name||''))?'drivhus':/oslo/i.test(site||'')?'oslo':'arendal';
-let GDALL=null,ALL=[],hours=168,PW=null,SH=null,AX=null,GD=null,HM=null,PU=null,ZP=null,MT=null,LG=null,MI=null,AQ=null,SA=null,ST=null,S2=null,HPW=null,SY=null,SA_SRC='';
+let GDALL=null,ALL=[],hours=168,PW=null,SH=null,AX=null,GD=null,HM=null,PU=null,ZP=null,MT=null,LG=null,MI=null,AQ=null,SA=null,ST=null,S2=null,HPW=null,SY=null,EV=null,ESCH=null,PROG=null,PROG_ERR=null,SA_SRC='';
 let TAB=(location.hash||'#oversikt').slice(1);const OPEN={};
 const tile=(l,v,u)=>{const e=v==null||v==='–';return `<div class="tile"><div class="s">${l}</div><div class="n">${e?'–':v}${e||!u?'':' '+u}</div></div>`};
 const grid=h=>`<div class="cards">${h}</div>`;
@@ -130,6 +138,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const el=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d};
 const ICO={grid:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
  sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+ prog:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h4M8 17h7"/>',
  city:'<path d="M4 20V9l5-3v14M9 20V4l7 3v13M16 20v-8l4 2v6M3 20h18"/>',
  house:'<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
  leaf:'<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14M5 19c3-5 6-8 10-10"/>',
@@ -357,12 +366,12 @@ function saDevs(){const O=saDevsOld();if(!saFresh()){SA_SRC=S2&&S2.updated?'gamm
 function saCtl(name,cur){const o=[];for(let v=5;v<=28;v+=0.5)o.push(v);const c=cur!=null?Math.round(cur*2)/2:20;if(!o.includes(c))o.push(c);o.sort((a,b)=>a-b);
  return `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select>${o.map(v=>`<option value="${v}"${v===c?' selected':''}>${nf(v,v%1?1:0)} °C</option>`).join('')}</select><button onclick='saSet(this,${esc(JSON.stringify(name))})' class="btn">${name==='alle'?'Sett alle':'Sett'}</button></div>`}
 function saSet(b,name){const v=Number(b.previousElementSibling.value),f=nf(v,v%1?1:0),all=name==='alle';act(b,Object.assign({act:'salus',value:v,q:'Salus '+(all?'alle termostater':name)+': sette til '+f+' °C? Utføres innen ca. 15 minutter.'},all?{}:{device:name}))}
-function saBlock(pl){if(pl!=='arendal'||!SA)return null;const D=saDevs(),ctl=saFresh();if(!D.length)return SA.error?{html:waiting('Salus: '+SA.error),draw:()=>{},sub:'feil'}:null;
+function saBlock(pl){if(pl!=='arendal'||(!SA&&!S2))return null;const D=saDevs(),ctl=saFresh();if(!D.length)return SA&&SA.error?{html:waiting('Salus: '+esc(SA.error)),draw:()=>{},sub:'feil'}:null;
  const cards=D.map(d=>`<div class="tile"><div class="s">${esc(d.name)}</div><div class="n">${nf(d.t,1)} °C</div><div class="s">${d.set!=null?'innstilt '+nf(d.set,1)+' °C':''}${d.hum!=null?' · fuktighet '+nf(d.hum,0)+' %':''}${d.heat==null?'':d.heat?' · varmer':' · varmer ikke'}${d.on?'':' · frakoblet'}</div><div class="s">oppdatert ${ago(d.at)}</div>${ctl?saCtl(d.name,d.set):''}</div>`).join('');
  const sets=()=>{const s=Date.now()-hours*3600000;return D.map((d,i)=>({name:d.name,color:['#7eaddb','#d8a747','#e08363','#8bc48a','#b39ddb','#e5c07b'][i%6],pts:d.series.filter(r=>r.t>s)})).filter(x=>x.pts.length)};
  const st=D.filter(d=>d.on&&!isNaN(d.t)).map(d=>d.t);return{sub:'Salus '+D.length+' rom'+(st.length?' · snitt '+nf(st.reduce((a,b)=>a+b,0)/st.length)+' °C':''),html:(ctl?`<div class="tile" style="margin-bottom:8px"><div class="s">Alle termostater</div>${saCtl('alle',(()=>{const w=D.filter(d=>d.set!=null);return w.length?w.reduce((a,d)=>a+d.set,0)/w.length:null})())}<div class="s" style="margin-top:6px">Endringer utføres innen ca. 15 minutter.</div></div>`:'')+grid(cards)+`<div class="s" style="margin:4px 0">Kilde: ${SA_SRC}</div>`+chartBlock('sa'),draw:()=>drawLine('ch-sa','leg-sa','tb-sa',sets(),'t','°C',null,1)}}
 function mtBlock(pl,id){if(!MT)return null;const T=(MT.thermostats||[]).filter(t=>placeOf(t.site,t.name)===pl);
- if(!T.length)return MT.error&&pl==='oslo'?{html:waiting('Microtemp: '+MT.error),draw:()=>{},sub:'feil'}:null;
+ if(!T.length)return MT.error&&pl==='oslo'?{html:waiting('Microtemp: '+esc(MT.error)),draw:()=>{},sub:'feil'}:null;
  const cards=T.map(t=>{const l=t.rows[t.rows.length-1];return `<div class="tile"><div class="s">${esc(t.name)}</div><div class="n">${l.room==null?'–':nf(l.room,1)+' °C'}</div><div class="s">Gulv ${nf(l.floor,1)} °C · ${l.mode===3?'manuell, innstilt '+nf(l.set,1)+' °C':l.mode===1?'følger timeplan':'modus '+l.mode} · ${l.heat?'varmer':'varmer ikke'}</div><div class="s">oppdatert ${ago(l.t)}</div>${mtCtl(t,l)}</div>`}).join('');
  const sets=()=>{const s=Date.now()-hours*3600000,o=[];T.forEach(t=>[['room','Rom','#7eaddb'],['floor','Gulv','#d8a747'],['set','Innstilt','#e08363']].forEach(([k,n,c])=>o.push({name:T.length>1?t.name+' '+n.toLowerCase():n,color:c,pts:t.rows.filter(r=>new Date(r.t)>s&&r[k]!=null).map(r=>({t:new Date(r.t).getTime(),v:r[k]}))})));return o.filter(x=>x.pts.length)};
  const l0=T[0].rows[T[0].rows.length-1];
@@ -496,15 +505,15 @@ function secLaas(pl){const L=hmList(pl,'lock');if(!L.length)return null;
  return sec('laas','Lås og dører',L.map((c,i)=>c.name+' '+st[i]).join(' · '),el(grid(L.map(homeyCard).join('')+btn+L.map(lockHist).join(''))),{open:false})}
 function secPlan(key,title,t){return sec(key,title,'ikke koblet ennå',el(waiting(t)),{open:false})}
 function secKjokken(pl){let h='',sub=[];const mine=d=>placeOf(d.site,d.name)===pl;
- if(MI){if(MI.error&&pl==='oslo')h+=waiting('Miele: '+MI.error);
+ if(MI){if(MI.error&&pl==='oslo')h+=waiting('Miele: '+esc(MI.error));
   (MI.devices||[]).filter(mine).forEach(d=>{const l=d.rows[d.rows.length-1];if(!l)return;const warm=l.target!=null&&l.temp!=null&&l.temp>l.target+3;
    h+=`<div class="tile"><div class="s">${esc(d.name||d.type)} (Miele)</div><div class="n">${l.temp==null?'–':nf(l.temp,1)+' °C'}</div><div class="s">${esc(l.status||'')}${l.target!=null?' · mål '+nf(l.target,1)+' °C':''}${l.door?' · dør åpen':''}${warm?' · for varmt':''}</div><div class="s">oppdatert ${ago(l.t)}</div></div>`;sub.push(d.name||d.type)})}
- if(LG){if(LG.error&&pl==='oslo')h+=waiting('LG: '+LG.error);
+ if(LG){if(LG.error&&pl==='oslo')h+=waiting('LG: '+esc(LG.error));
   (LG.devices||[]).filter(mine).forEach(d=>{const l=d.rows[d.rows.length-1];if(!l)return;const s=l.s||{};const keys=Object.keys(s).filter(k=>/operation|state|temperature|remain|mode|power/i.test(k)).slice(0,6);
    h+=`<div class="tile"><div class="s">${esc(d.name||d.type)} (LG)</div>${keys.map(k=>`<div class="s">${k.split('.').pop()}: ${s[k]}</div>`).join('')||'<div class="s">ingen tilstand</div>'}<div class="s">oppdatert ${ago(l.t)}</div></div>`;sub.push(d.name||d.type)})}
  if(!h)return null;return sec('kjokken',pl==='oslo'?'Kjøkken (ovn og kjøleskap)':'Vaskemaskin',sub.join(' · ')||'ikke koblet',el(grid(h)),{open:false})}
 function secAqara(pl){if(!AQ)return null;const D=(AQ.devices||[]).filter(d=>placeOf(d.site,d.name)===pl);
- if(!D.length)return AQ.error&&pl==='drivhus'?sec('aqara','Drivhus Oslo (Aqara)',AQ.error,el(waiting('Aqara: '+AQ.error)),{open:false}):null;
+ if(!D.length)return AQ.error&&pl==='drivhus'?sec('aqara','Drivhus Oslo (Aqara)',esc(AQ.error),el(waiting('Aqara: '+esc(AQ.error))),{open:false}):null;
  const cards=D.map(d=>{const l=d.rows[d.rows.length-1];const parts=[];if(l.temp!=null)parts.push(nf(l.temp,1)+' °C');if(l.hum!=null)parts.push(nf(l.hum,0)+' % fukt');if(l.power!=null)parts.push(nf(l.power,0)+' W');
   return `<div class="tile"><div class="s">${esc(d.name)}</div><div class="n" data-bn="${d.did}">${parts[0]||(l.on==null?'–':l.on?'På':'Av')}</div><div class="s" data-bs="${d.did}" data-kwh="${l.kwh!=null?nf(l.kwh,2):''}">${parts.slice(1).join(' · ')}${l.on!=null?(parts.length>1?' · ':'')+(l.on?'på':'av'):''}${l.kwh!=null?' · '+nf(l.kwh,2)+' kWh totalt':''}</div><div class="s">oppdatert ${ago(l.t)}</div>${PLUGS[d.did]?`<div style="margin-top:8px;display:flex;gap:6px"><button onclick="plug('${d.did}',true,this)" class="btn">På</button><button onclick="plug('${d.did}',false,this)" class="btn">Av</button></div><div class="s" data-pm="${d.did}"></div><div class="s" data-lv="${d.did}"></div>`:''}</div>`}).join('');
  return sec('aqara'+pl,'Drivhus Oslo (Aqara)',D.length+' enheter',el(grid(cards)),{open:false})}
@@ -643,7 +652,7 @@ function alerts(all){const A=[];
  ['oslo','arendal','drivhus'].forEach(pl=>{
   hmList(pl).forEach(c=>{const l=c.rows[c.rows.length-1],d=l.d||{};
    if(c.kind==='lock'&&d.locked===false)A.push({k:'unlocked:'+c.name,pl,lvl:'warn',txt:`${esc(c.name)} er ulåst`});
-   if(c.kind==='mower'){const I=mowerInfo(c);if(I&&I.stuck)A.push({k:'mow:'+c.name,pl,lvl:'bad',txt:`${esc(c.name)}: ${I.stuck}`})}
+   if(c.kind==='mower'){const I=mowerInfo(c);if(I&&I.stuck)A.push({k:'mow:'+c.name,pl,lvl:'bad',txt:`${esc(c.name)}: ${esc(I.stuck)}`})}
    if(Date.now()-new Date(l.t)>3*3600000||l.av===false)A.push({k:'hmoff:'+c.name,pl,lvl:'warn',txt:`${esc(c.name)} er frakoblet i Homey`})});
   const g=gdList(pl);
   g.forEach(c=>{const b=c.rows[c.rows.length-1].batt;if(b!=null&&b<LOW_BATT)A.push({k:'gdbatt:'+c.name,pl,lvl:'warn',txt:`Lavt batteri i ${esc(c.name)} (Gardena): ${b} %`})})});
@@ -689,7 +698,7 @@ function secSystemer(){
  src('Zaptec (lader)',ZP&&(ZP.chargers||[]).length,((ZP&&ZP.chargers)||[]).flatMap(c=>c.rows),tt),
  src('LG ThinQ (vaskemaskin, ovn)',LG&&(LG.devices||[]).length,((LG&&LG.devices)||[]).flatMap(c=>c.rows||[]),tt),
  src('Systemair SAVE (ventilasjon Arendal)',SY&&!SY.error&&(SY.devices||[]).length,((SY&&SY.devices)||[]).flatMap(c=>c.rows),tt,SY&&SY.error?'feil':'venter'),
- ['Miele (kjøleskap)','wait','venter på aktivering hos Miele'],
+ src('Miele (kjøleskap)',MI&&!MI.error&&(MI.devices||[]).length,((MI&&MI.devices)||[]).flatMap(d=>d.rows||[]),tt,MI&&MI.error?'feil':'venter'),
  src('Salus (gulvvarme Arendal)',saDevs().length,saDevs(),d=>new Date(d.at).getTime(),SA&&SA.error?'feil':'venter',6*3600000),
  ['Inkbird ITC-308','todo','ikke koblet'],['Mill','todo','ikke koblet']];
  const ic={old:'<span class="warn">● gammel</span>',ok:'<span class="ok">● koblet</span>',wait:'<span class="warn">● venter</span>',todo:'<span class="s">○ mangler</span>'};
@@ -822,14 +831,130 @@ function placeHero(pl){const A=alerts().filter(a=>a.pl===pl&&a.lvl!=='info'),S=s
  const pu=((PU&&PU.homes)||[]).find(x=>placeOf(x.site,x.name)===pl),pr=pu&&pu.enabled?lastOf(pu.rows):null;if(pr&&pr.w!=null)chips.push(['Effekt nå',nf(pr.w,0)+' W']);
  const cls=A.length?(A.some(a=>a.lvl==='bad')?'bad':'warn'):'ok';
  return el(`<div class="hero"><div class="hl"><span class="hd"></span><h1>${PLACES[pl]}</h1><span class="chip ${A.length?cls:LW?'warn':'ok'}">${A.length?A.length+(A.length===1?' varsel':' varsler'):LW?LW+' å sjekke':'Alt OK'}</span></div>${chips.length?`<div class="hc">${chips.map(([l,v])=>`<div class="hk"><span>${l}</span><b>${v}</b></div>`).join('')}</div>`:''}</div>`)}
+/* ---------- program: tidsplaner, effektvakt Arendal, kalibrering, logg og køer ---------- */
+const LOOP_PRESETS=[['1111111','Alle dager'],['0111110','Hverdager'],['1000001','Helg']];
+async function loadProgram(quiet){
+ if(!quiet)toast('Henter programdata …');
+ const g=await ctlCall('GET',undefined,'?program=1');
+ if(g.ok&&g.j){PROG=g.j;PROG_ERR=null;if(!quiet)toast('Program oppdatert '+hhmmNow())}
+ else{PROG_ERR=g.j.error||('HTTP '+g.status);if(!quiet)toast('Kunne ikke hente program: '+PROG_ERR,'bad')}
+ if(TAB==='program')render()}
+function programView(){
+ if(!PROG&&!PROG_ERR)loadProgram(true);
+ const w=document.createElement('div');
+ const hero=el(`<div class="hero" style="--pl:var(--acc)"><div class="hl"><span class="hd"></span><h1>Program</h1><span class="chip">${PROG?'Koblet':'Laster…'}</span></div><div class="hi" style="text-transform:none">Tidsplaner, effekttrinn-vakt (Arendal), varmepumpe-kalibrering og styringslogg.</div><div class="fl"><button class="fb rf" id="prg-rf">Oppdater</button></div></div>`);
+ hero.querySelector('#prg-rf').onclick=()=>loadProgram(false);w.appendChild(hero);
+ if(PROG_ERR)w.appendChild(el(waiting('Kunne ikke laste programdata fra styringsfunksjonen: '+esc(PROG_ERR)+' (husk å publisere oppdatert ctl/index.ts til Neon).')));
+
+ // 1. Engo gulvvarmeplan Oslo
+ const base=(PROG&&PROG.engo)||ESCH;
+ if(!base||!base.timers){w.appendChild(sec('prg-engo','Gulvvarmeplan Oslo (Engo)','venter',el(waiting('Gulvplanen er ikke lastet opp ennå. Den kommer etter neste innsamling (maks 15 min).')),{open:true}))}
+ else{
+ const sc=JSON.parse(JSON.stringify(base));
+ const krOv=sc.overrides&&sc.overrides.bfdc3a9fc7e8fee00dg4ep&&sc.overrides.bfdc3a9fc7e8fee00dg4ep.min_heat_temp_set_f&&sc.overrides.bfdc3a9fc7e8fee00dg4ep.min_heat_temp_set_f['120'];
+ const eb=el(`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+  <label class="chk"><input type="checkbox" id="en-pause"${sc.paused?' checked':''}> Sett tidsplanen på pause</label>
+  <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)">Kristians rom nattsenking (°C) <input type="number" id="en-kr" step="0.5" min="10" max="24" value="${krOv!=null?krOv/10:16}" style="width:74px"></label>
+ </div><div id="en-rows"></div>
+ <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="en-add">+ Legg til skifte</button><button class="btn pri" id="en-save">Lagre gulvplan</button></div>
+ <div class="s" style="margin-top:6px">Kilde: ${PROG&&PROG.engo_src==='program'?'lagret fra denne fanen (tidene her overstyrer config/engo_schedule.json)':'config/engo_schedule.json i repoet'}. Tas i bruk ved neste 15-min kjøring (og umiddelbart ved «Åpne Oslo»). Enheter og faste verdier endres bare i repoet.</div>`);
+ const rHost=eb.querySelector('#en-rows');
+ const drawEnRows=()=>{
+  rHost.innerHTML=sc.timers.map((t,i)=>{
+   const fl=(t.set&&t.set.min_heat_temp_set_f!=null)?t.set.min_heat_temp_set_f/10:12;
+   const wf=String((t.set&&t.set.warm_floor)||'OFF');
+   const lpOpts=LOOP_PRESETS.some(p=>p[0]===t.loops)?LOOP_PRESETS:[...LOOP_PRESETS,[t.loops,'Egendefinert ('+t.loops+')']];
+   return `<div class="pr-row" data-i="${i}">
+    <input type="time" data-f="time" value="${esc(t.time)}" aria-label="Tid">
+    <select data-f="loops">${lpOpts.map(([v,l])=>`<option value="${v}"${v===t.loops?' selected':''}>${l}</option>`).join('')}</select>
+    <label style="font-size:12px;color:var(--mut)">Gulv min <input type="number" data-f="min" step="0.5" min="5" max="24" value="${fl}" style="width:68px"> °C</label>
+    <label style="font-size:12px;color:var(--mut)">Komfort <select data-f="wf">${['OFF','1','2','3','4','5'].map(x=>`<option value="${x}"${x===wf?' selected':''}>${x==='OFF'?'Av':'Nivå '+x}</option>`).join('')}</select></label>
+    <button class="btn danger" data-del="${i}" style="margin-left:auto;padding:5px 10px">Slett</button>
+   </div>`}).join('');
+  rHost.querySelectorAll('.pr-row').forEach(row=>{const i=+row.dataset.i;
+   row.querySelector('[data-f=time]').onchange=e=>{sc.timers[i].time=e.target.value};
+   row.querySelector('[data-f=loops]').onchange=e=>{sc.timers[i].loops=e.target.value};
+   row.querySelector('[data-f=min]').onchange=e=>{sc.timers[i].set=sc.timers[i].set||{};sc.timers[i].set.min_heat_temp_set_f=Math.round(Number(e.target.value)*10)};
+   row.querySelector('[data-f=wf]').onchange=e=>{sc.timers[i].set=sc.timers[i].set||{};sc.timers[i].set.warm_floor=e.target.value};
+   row.querySelector('[data-del]').onclick=()=>{if(sc.timers.length<=1){toast('Må ha minst én regel','warn');return}sc.timers.splice(i,1);drawEnRows()}})};
+ drawEnRows();
+ eb.querySelector('#en-add').onclick=()=>{sc.timers.push({time:'12:00',loops:'1111111',alias:'ny regel',set:{min_heat_temp_set_f:160,warm_floor:'OFF'}});drawEnRows()};
+ eb.querySelector('#en-save').onclick=async()=>{
+  sc.paused=eb.querySelector('#en-pause').checked;
+  const krV=Math.round(Number(eb.querySelector('#en-kr').value)*10);
+  sc.overrides=sc.overrides||{};sc.overrides.bfdc3a9fc7e8fee00dg4ep=sc.overrides.bfdc3a9fc7e8fee00dg4ep||{};
+  sc.overrides.bfdc3a9fc7e8fee00dg4ep.min_heat_temp_set_f={'120':Number.isFinite(krV)?krV:160};
+  sc.timers.forEach(t=>{const m=t.set.min_heat_temp_set_f/10;t.alias=`gulv min ${m} + komfort ${t.set.warm_floor}`});
+  toast('Lagrer gulvplan …');
+  const r=await ctlCall('POST',{act:'program_engo',schedule:sc});
+  if(r.ok){toast(r.j.message||'Lagret');ESCH=sc;if(PROG)PROG.engo=sc;render()}else toast('Feilet: '+(r.j.error||r.status),'bad')};
+ w.appendChild(sec('prg-engo','Gulvvarmeplan Oslo (Engo)',sc.paused?'pauset':sc.timers.length+' skifter',eb,{open:true}))}
+
+ // 2. Effekttrinn-vakt Arendal (Zaptec)
+ const evCfg=(PROG&&PROG.effektvakt)||(EV&&EV.config)||{enabled:false,max_kw:null,margin_kw:0.4};
+ const evSt=(PROG&&PROG.effektvakt_state)||EV||{};
+ const evEst=EV&&EV.estimate;
+ const evBody=el(grid(
+  tile('Status',evCfg.enabled?(evSt.paused_by_guard?'Pauset lader':'Aktiv'):'Av','')
+  +tile('Grense denne timen',EV&&EV.limit_kwh!=null?nf(EV.limit_kwh,2):null,'kWh')
+  +tile('Anslag denne timen',evEst?nf(evEst.proj_kwh,2):null,'kWh')
+  +tile('Effekt nå (Arendal)',evEst?nf(evEst.w_now,0):null,'W'))
+  +(evSt.last_action?`<div class="s" style="margin:6px 0">Siste handling: ${esc(evSt.last_action)}${evSt.last_action_ts?' ('+ago(evSt.last_action_ts)+')':''}</div>`:'')
+  +(EV&&EV.error?`<div class="warn" style="margin:6px 0">⚠ ${esc(EV.error)}</div>`:'')
+  +`<div class="frm" style="margin-top:10px">
+   <label style="justify-content:center"><span class="chk"><input type="checkbox" id="ev-on"${evCfg.enabled?' checked':''}> Aktiv for Arendal</span></label>
+   <label>Maksgrense kW (tom = auto)<input type="number" id="ev-max" step="0.5" min="2" max="30" placeholder="Auto fra Tibber" value="${evCfg.max_kw!=null?evCfg.max_kw:''}"></label>
+   <label>Sikkerhetsmargin (kW)<input type="number" id="ev-mar" step="0.1" min="0" max="5" value="${evCfg.margin_kw!=null?evCfg.margin_kw:0.4}"></label>
+  </div><button class="btn pri" id="ev-save">Lagre effektvakt</button>
+  <div class="s" style="margin-top:6px">Pauser Zaptec-lading i Arendal (kommando 506) hvis timesforbruket er på vei over effekttrinn-grensen, og gjenopptar (507) ved neste klokketime.</div>`);
+ evBody.querySelector('#ev-save').onclick=async()=>{
+  const maxRaw=evBody.querySelector('#ev-max').value.trim();
+  const cfg={enabled:evBody.querySelector('#ev-on').checked,max_kw:maxRaw===''?null:Number(maxRaw),margin_kw:Number(evBody.querySelector('#ev-mar').value||0.4)};
+  toast('Lagrer effektvakt …');
+  const r=await ctlCall('POST',{act:'program_effektvakt',config:cfg});
+  if(r.ok){toast(r.j.message||'Lagret');if(PROG)PROG.effektvakt=cfg;render()}else toast('Feilet: '+(r.j.error||r.status),'bad')};
+ w.appendChild(sec('prg-ev','Effekttrinn-vakt Arendal (Zaptec)',evCfg.enabled?'på':'av',evBody,{open:true}));
+
+ // 3. Kalibrering varmepumpe Arendal (hp_calib)
+ const cals=(PROG&&PROG.calib)||[];
+ const cb=el(`<div class="frm">
+  <label>Frekvens (Hz)<input type="number" id="c-hz" step="1" min="0" max="200" placeholder="f.eks. 55"></label>
+  <label>Ute (°C)<input type="number" id="c-amb" step="0.5" placeholder="f.eks. 4"></label>
+  <label>Retur / inn (°C)<input type="number" id="c-in" step="0.5" placeholder="f.eks. 36"></label>
+  <label>Ut (°C, valgfri)<input type="number" id="c-out" step="0.5" placeholder="f.eks. 41"></label>
+  <label>Spenning (V)<input type="number" id="c-v" step="1" min="150" max="270" value="230"></label>
+  <label>Strøm (A)<input type="number" id="c-a" step="0.1" min="0" max="40" placeholder="f.eks. 6.2"></label>
+  <label>Notat<input type="text" id="c-note" placeholder="valgfri"></label>
+ </div><button class="btn pri" id="c-add">Legg til punkt</button>
+ <div style="margin-top:12px;overflow-x:auto">${cals.length?`<table><tr><th>Tid</th><th>Hz</th><th>Ute</th><th>Inn</th><th>V × A</th><th>Est. W</th><th>Notat</th><th></th></tr>`+cals.map(c=>`<tr><td class="s">${fmt(new Date(c.ts))}</td><td>${nf(Number(c.hz),0)}</td><td>${nf(Number(c.amb),0)}</td><td>${nf(Number(c.t_in),0)}</td><td>${nf(Number(c.volt),0)} × ${nf(Number(c.amp),1)}</td><td>${nf(Number(c.volt)*Number(c.amp)*Number(c.pf||0.95),0)}</td><td class="s">${esc(c.note||'')}</td><td><button class="btn danger" data-cdel="${c.id}" style="padding:2px 8px;font-size:12px">×</button></td></tr>`).join('')+'</table>':'<div class="s">Ingen kalibreringspunkter lastet ennå.</div>'}</div>`);
+ cb.querySelector('#c-add').onclick=async()=>{
+  const body={act:'program_calib',hz:cb.querySelector('#c-hz').value,amb:cb.querySelector('#c-amb').value,t_in:cb.querySelector('#c-in').value,t_out:cb.querySelector('#c-out').value,volt:cb.querySelector('#c-v').value,amp:cb.querySelector('#c-a').value,note:cb.querySelector('#c-note').value};
+  toast('Lagrer kalibreringspunkt …');
+  const r=await ctlCall('POST',body);
+  if(r.ok){toast(r.j.message||'Lagret');await loadProgram(true)}else toast('Feilet: '+(r.j.error||r.status),'bad')};
+ cb.querySelectorAll('[data-cdel]').forEach(btn=>btn.onclick=async()=>{
+  if(!await ask('Slette kalibreringspunkt #'+btn.dataset.cdel+'?','Slett'))return;
+  const r=await ctlCall('POST',{act:'program_calib_del',id:+btn.dataset.cdel});
+  if(r.ok){toast(r.j.message||'Slettet');await loadProgram(true)}else toast('Feilet: '+(r.j.error||r.status),'bad')});
+ w.appendChild(sec('prg-cal','Kalibrering varmepumpe (Arendal)',cals.length+' punkter',cb,{open:false}));
+
+ // 4. Logg og ventende køer
+ const sq=(PROG&&PROG.salus_queue)||[],vq=(PROG&&PROG.systemair_queue)||[],lg=(PROG&&PROG.log)||[];
+ const pendN=sq.filter(x=>x.status==='ny'||x.status==='kjører').length+vq.filter(x=>x.status==='ny'||x.status==='kjører').length;
+ const lb=el(
+  `<h3>Ventende og nylige køer</h3><div style="overflow-x:auto">${(sq.length||vq.length)?`<table><tr><th>Tid</th><th>Kilde</th><th>Mål</th><th>Status</th><th>Resultat</th></tr>`
+   +[...sq.map(x=>({t:x.created_at,k:'Salus',m:`${x.device} → ${x.setpoint} °C`,s:x.status,r:x.result})),...vq.map(x=>({t:x.created_at,k:'Systemair',m:`${x.field} = ${x.value}`,s:x.status,r:x.result}))].sort((a,b)=>new Date(b.t)-new Date(a.t)).slice(0,15).map(x=>`<tr><td class="s">${fmt(new Date(x.t))}</td><td>${x.k}</td><td>${esc(x.m)}</td><td class="${x.s==='ok'?'ok':x.s==='feil'?'bad':'warn'}">${esc(x.s)}</td><td class="s">${esc(x.r||'')}</td></tr>`).join('')+'</table>':'<div class="s">Ingen køhendelser.</div>'}</div>`
+  +`<h3>Siste 30 styringshendelser (ctl_log)</h3><div style="overflow-x:auto">${lg.length?`<table><tr><th>Tid</th><th>Kilde</th><th>Enhet</th><th>Handling</th><th>Status</th></tr>`+lg.map(x=>`<tr><td class="s">${fmt(new Date(x.ts))}</td><td class="s">${esc(String(x.email||'').split('@')[0])}</td><td>${esc(x.did||'')}</td><td>${esc(x.action||'')}</td><td class="${x.code===0?'ok':'bad'}">${x.code===0?'OK':esc(x.message||String(x.code))}</td></tr>`).join('')+'</table>':'<div class="s">Ingen logghendelser lastet ennå.</div>'}</div>`);
+ w.appendChild(sec('prg-log','Styringslogg og køer',pendN?pendN+' i kø':lg.length+' hendelser',lb,{open:false}));
+ return w}
 /* ---------- app ---------- */
-const TABS=[['oversikt','Oversikt','grid'],['styring','Styring','sliders'],['oslo','Oslo','city'],['arendal','Arendal','house'],['drivhus','Drivhus','leaf']];
+const TABS=[['oversikt','Oversikt','grid'],['styring','Styring','sliders'],['program','Program','prog'],['oslo','Oslo','city'],['arendal','Arendal','house'],['drivhus','Drivhus','leaf']];
 function go(t){TAB=t;history.replaceState(null,'','#'+t);render();scrollTo(0,0)}
 function nav(){const n=alerts().filter(a=>a.lvl!=='info').length;
  document.getElementById('nav').innerHTML=TABS.map(([k,l,ic])=>`<button data-t="${k}" class="${k===TAB?'on':''}">${icon(ic)}<span>${l}</span>${k==='oversikt'&&n?`<span class="pill w">${n}</span>`:''}</button>`).join('');
  document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t))}
 function render(){if(!TABS.some(t=>t[0]===TAB))TAB='oversikt';nav();document.body.dataset.tab=TAB;const m=document.getElementById('main');m.innerHTML='';
- m.appendChild(TAB==='oversikt'?overview():TAB==='styring'?styringView():placeView(TAB));
+ m.appendChild(TAB==='oversikt'?overview():TAB==='styring'?styringView():TAB==='program'?programView():placeView(TAB));
  {const u=document.getElementById('upd'),T=srcTimes(),mx=T.length?Math.max(...T):0,mn=T.length?Math.min(...T):0,old=mx&&Date.now()-mn>SRC_OLD;if(u){u.textContent=mx?'Data '+ago(mx)+(old?' · én kilde er gammel':''):'';u.className='s'+(old?' warn':'')}}
  m.querySelectorAll('details.sec').forEach(d=>{if(d.open&&d._draw)d._draw()})}
 document.getElementById('range').addEventListener('change',e=>{hours=+e.target.value;render()});
@@ -843,10 +968,11 @@ const IDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexed
  const tx=(m,f)=>db().then(d=>new Promise((res,rej)=>{const t=d.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
  return{get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k))}})();
 async function gunz(b64){const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
-async function getTok(){const isJ=t=>typeof t==='string'&&t.split('.').length===3;let t=null;
- try{const s=await AUTHC.getSession();t=s&&s.data&&s.data.session&&s.data.session.token}catch(e){}
- if(!isJ(t)){try{const x=await AUTHC.token?.();t=x&&x.data&&x.data.token}catch(e){}}
- if(!isJ(t)){try{t=await AUTHC.getJWTToken()}catch(e){}}
+async function getTok(dbg){const isJ=t=>typeof t==='string'&&t.split('.').length===3;let t=null;
+ try{const s=await AUTHC.getSession();t=s&&s.data&&s.data.session&&s.data.session.token;dbg&&dbg.push('sesjon:'+(t?(isJ(t)?'jwt':'ugyldig-form'):'ingen'))}catch(e){dbg&&dbg.push('sesjon:feil')}
+ if(!isJ(t)){t=null;try{const x=await AUTHC.token?.();t=x&&x.data&&x.data.token;dbg&&dbg.push('token():'+(isJ(t)?'ok':'tom'))}catch(e){dbg&&dbg.push('token():feil')}}
+ if(!isJ(t)){t=null;try{t=await AUTHC.getJWTToken();dbg&&dbg.push('getJWT:'+(isJ(t)?'ok':'tom'))}catch(e){dbg&&dbg.push('getJWT:feil')}}
+ if(!isJ(t)){t=null;try{const r0=await fetch(AUTH_URL+'/token',{credentials:'include'});dbg&&dbg.push('/token:'+r0.status);if(r0.ok){const j0=await r0.json();t=j0.token||null}const h=r0.headers.get('set-auth-jwt');if(!t&&h)t=h}catch(e){dbg&&dbg.push('/token:feil')}}
  return isJ(t)?t:null}
 async function ctlCall(method,body,q){const t=await getTok();if(!t)return{ok:false,status:401,j:{error:'ikke innlogget'}};
  try{const r=await fetch(CTL_URL+(q||''),{method,headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:body?JSON.stringify(body):undefined});return{ok:r.ok,status:r.status,j:await r.json().catch(()=>({}))}}catch(e){return{ok:false,status:0,j:{error:'ingen kontakt'}}}}
@@ -913,18 +1039,14 @@ const J=f=>Promise.resolve(FILES&&FILES[f]!=null?FILES[f]:null);
 function loginScreen(msg,out){const m=document.getElementById('main');
  m.innerHTML=`<div style="max-width:340px;margin:70px auto;text-align:center"><h2 style="margin:0 0 6px">Smarthus</h2><p class="s" style="margin:0 0 20px">${msg||'Logg inn for å se dataene.'}</p><button id="lg" style="font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #444;background:#222;color:inherit;cursor:pointer">${out?'Logg ut':'Logg inn med Google'}</button></div>`;
  document.getElementById('lg').onclick=async()=>{try{if(out){await AUTHC.signOut();location.reload()}else await AUTHC.signIn.social({provider:'google',callbackURL:location.origin+location.pathname})}catch(e){loginScreen('Feil: '+(e&&e.message||e))}}}
-function start(){Promise.all([J('homey.json'),J('gardena.json'),J('adax.json'),J('shelly.json'),J('power.json'),J('data.json'),J('pulse.json'),J('zaptec.json'),J('microtemp.json'),J('lg.json'),J('miele.json'),J('aqara.json'),J('salus.json'),J('salus2.json'),J('salustest.json'),J('hp_power.json'),J('systemair.json'),J('drivhusstrom.json'),J('vw.json')]).then(([h,g,a,s,p,d,u,z,m,lg,mi,aq,sa,s2,st,hw,sy,ds,vw])=>{HPW=hw;SY=sy;VWD=vw;STR=ds;SA=sa;S2=s2;ST=st;AQ=aq;LG=lg;MI=mi;MT=m;ZP=z;PU=u;HM=h;GDALL=g;GD=gdHidden()?{devices:[],error:null}:g;AX=a;SH=s;PW=p;ALL=d||[];render();livePlugs().catch(()=>{});mowerLive().catch(()=>{});setInterval(()=>{if(!document.hidden)mowerLive().catch(()=>{})},120000);setInterval(()=>{if(!document.hidden)livePlugs().catch(()=>{})},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)livePlugs().catch(()=>{})})}).catch(()=>{document.getElementById('main').textContent='Kunne ikke laste data'});
+function start(){Promise.all([J('homey.json'),J('gardena.json'),J('adax.json'),J('shelly.json'),J('power.json'),J('data.json'),J('pulse.json'),J('zaptec.json'),J('microtemp.json'),J('lg.json'),J('miele.json'),J('aqara.json'),J('salus.json'),J('salus2.json'),J('salustest.json'),J('hp_power.json'),J('systemair.json'),J('drivhusstrom.json'),J('vw.json'),J('effektvakt.json'),J('engo_schedule.json')]).then(([h,g,a,s,p,d,u,z,m,lg,mi,aq,sa,s2,st,hw,sy,ds,vw,ev,esch])=>{HPW=hw;SY=sy;VWD=vw;STR=ds;SA=sa;S2=s2;ST=st;AQ=aq;LG=lg;MI=mi;MT=m;ZP=z;PU=u;HM=h;GDALL=g;GD=gdHidden()?{devices:[],error:null}:g;AX=a;SH=s;PW=p;ALL=d||[];EV=ev;ESCH=esch;render();livePlugs().catch(()=>{});mowerLive().catch(()=>{});setInterval(()=>{if(!document.hidden)mowerLive().catch(()=>{})},120000);setInterval(()=>{if(!document.hidden)livePlugs().catch(()=>{})},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)livePlugs().catch(()=>{})})}).catch(()=>{document.getElementById('main').textContent='Kunne ikke laste data'});
  const lo=document.createElement('p');lo.className='s';lo.style.textAlign='center';lo.innerHTML='<a href="#" id="lo">Logg ut</a>';document.body.appendChild(lo);document.getElementById('lo').onclick=async e=>{e.preventDefault();try{await AUTHC.signOut()}catch(x){}location.reload()}}
 (async()=>{const m=document.getElementById('main');m.textContent='Laster …';
  try{AUTHC=(await import('https://esm.sh/@neon/auth@0.8.2')).createAuthClient(AUTH_URL)}catch(e){loginScreen('Kunne ikke laste innloggingen. Prøv igjen senere.');return}
  let s=null;try{s=await AUTHC.getSession()}catch(e){}
  if(!(s&&s.data&&s.data.session)){loginScreen();return}
- const dbg=[];const isJ=t=>typeof t==='string'&&t.split('.').length===3;
- let tok=s.data.session.token;dbg.push('sesjon:'+(tok?(isJ(tok)?'jwt':'ugyldig-form'):'ingen'));
- if(!isJ(tok)){tok=null;try{const t=await AUTHC.token?.();tok=t&&t.data&&t.data.token;dbg.push('token():'+(isJ(tok)?'ok':'tom'))}catch(e){dbg.push('token():feil')}}
- if(!isJ(tok)){tok=null;try{const t=await AUTHC.getJWTToken();tok=t;dbg.push('getJWT:'+(isJ(tok)?'ok':'tom'))}catch(e){dbg.push('getJWT:feil')}}
- if(!isJ(tok)){tok=null;try{const r0=await fetch(AUTH_URL+'/token',{credentials:'include'});dbg.push('/token:'+r0.status);if(r0.ok){const j0=await r0.json();tok=j0.token||null}const h=r0.headers.get('set-auth-jwt');if(!tok&&h)tok=h}catch(e){dbg.push('/token:feil')}}
- if(!isJ(tok)){loginScreen('Fikk ikke token ('+dbg.join(', ')+'). Logg ut og inn på nytt.',true);return}
+ const dbg=[],tok=await getTok(dbg);
+ if(!tok){loginScreen('Fikk ikke token ('+dbg.join(', ')+'). Logg ut og inn på nytt.',true);return}
  // Filene kommer gzip-komprimert og bare de som er endret siden forrige besøk (resten ligger i nettleserens IndexedDB).
  let cache=null;try{cache=await IDB.get('files')}catch(e){}
  const since=cache&&cache.ts&&cache.gz&&window.DecompressionStream?cache.ts:null;

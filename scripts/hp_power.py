@@ -52,7 +52,7 @@ with psycopg.connect(url) as con:
         where kind='heatpump' and site='Arendal' and ts > now() - interval '35 days' order by ts""").fetchall()
 
 pts = [dict(ts=r[0].isoformat(), hz=float(r[1]), amb=float(r[2]), tw=float(r[3]), tout=None if r[4] is None else float(r[4]),
-            v=float(r[5]), a=float(r[6]), w=float(r[5]) * float(r[6]) * float(r[7]), note=r[8]) for r in cal if r[1] is not None and r[5] is not None]
+            v=float(r[5]), a=float(r[6]), w=float(r[5]) * float(r[6]) * float(r[7]), note=r[8]) for r in cal if all(r[i] is not None for i in (1, 2, 3, 5, 6))]
 out = {"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "n": len([p for p in pts if p["hz"] > 0]), "standby_w": STANDBY_W, "pf": DEFAULT_PF}
 if not pts:
     out["model"] = None

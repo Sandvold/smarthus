@@ -17,8 +17,29 @@ def wanted(cfg, now):
             return max(cands, key=lambda t: t["time"])
     return None
 
+def load_cfg():
+    cfg = json.load(open("config/engo_schedule.json", encoding="utf-8"))
+    url = os.environ.get("NEON_DATABASE_URL")
+    if url:
+        try:
+            import psycopg
+            with psycopg.connect(url) as con:
+                con.execute("create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())")
+                row = con.execute("select value from smarthus_cfg where key = 'engo_schedule'").fetchone()
+                if row and isinstance(row[0], dict) and row[0].get("timers"):
+                    # Repo-filen er grunnlaget (enheter, faste verdier). Neon-raden (Program-fanen) gir bare tider, pause og overstyringer.
+                    for k in ("timers", "paused", "overrides"):
+                        if k in row[0]:
+                            cfg[k] = row[0][k]
+        except Exception as e:
+            print("Engo-plan: klarte ikke lese fra Neon, bruker fil:", str(e)[:100])
+    os.makedirs("site", exist_ok=True)
+    with open("site/engo_schedule.json", "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False)
+    return cfg
+
 def main():
-    cfg = json.load(open("config/engo_schedule.json"))
+    cfg = load_cfg()
     if cfg.get("paused"):
         print("Tidsplanen er satt på pause"); return
     now = dt.datetime.now(ZoneInfo("Europe/Oslo"))

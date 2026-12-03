@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 // Bare disse tre pluggene kan styres.
 export const PLUGS: Record<string, string> = {
@@ -60,7 +60,7 @@ async function aqara(c: Cfg, intent: string, data: unknown, useToken = true): Pr
 async function call(c: Cfg, intent: string, data: unknown): Promise<any> {
   let r = await aqara(c, intent, data);
   if (r.code === 108 || r.code === 107) {
-    const t = await aqara(c, 'config.auth.refreshToken', { refreshToken: c.refresh });
+    const t = await aqara(c, 'config.auth.refreshToken', { refreshToken: c.refresh }, false);
     if (t.result?.accessToken) {
       c.access = t.result.accessToken; c.refresh = t.result.refreshToken || c.refresh;
       await sql('update aqara_auth set access = $1, refresh = $2, updated = now() where id = 1', [c.access, c.refresh]);
@@ -105,10 +105,11 @@ async function lockTerrasse(email: string, unlock = false, door = 'terrasse'): P
   try {
     const m = url.match(/^https:\/\/webhook\.homey\.app\/([^/]+)\/([^/?]+)/);
     const get = (u: string) => fetch(u, { method: 'GET', signal: AbortSignal.timeout(4000) }).then(x => x.status).catch(() => -1);
-    // Eldre Homey Pro (2016–2019, 24-tegns ID) nås via connect.athom.com. Prøv den først.
+    // Eldre Homey Pro (2016–2019, 24-tegns ID) nås via connect.athom.com. Prøv den først, fall tilbake til webhook.homey.app ved feil.
     const old = m && /^[0-9a-f]{24}$/.test(m[1]) ? await get(`https://${m[1]}.connect.athom.com/api/manager/logic/webhook/${m[2]}?tag=web`) : null;
-    const nw = old !== null ? null : await get(url);
-    const ok = (old !== null && old >= 200 && old < 300) || (old === null && nw !== null && nw >= 200 && nw < 300);
+    const oldOk = old !== null && old >= 200 && old < 300;
+    const nw = oldOk ? null : await get(url);
+    const ok = oldOk || (nw !== null && nw >= 200 && nw < 300);
     code = ok ? 0 : (nw ?? old ?? -1);
     msg = (ok ? 'Success' : 'Feil') + ' old:' + (old ?? '-') + ' new:' + (nw ?? '-');
   } catch { code = -1; msg = 'ingen kontakt med Homey'; }
@@ -256,14 +257,37 @@ async function actHomey(b: any): Promise<Out> {
 
 // Tuya: varmepumpe Arendal. Kun av/på (switch) og temperatur (temp_set 5–80).
 const TUYA_HP = 'bfd14e6aab2c5f419al41c';
-// Samme gulvplan som config/engo_schedule.json: 20 °C 06–20 (hverdager 12 °C 08–14), ellers 12 °C. Tideler.
-function engoFloorNow(): number {
-  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+// Samme gulvplan som config/engo_schedule.json (leses fra site_files hvis synkronisert, ellers standardverdiene under).
+async function engoPlanNow(devId: string): Promise<{ min: number; warm: string }> {
+  const now = new Date();
+  try {
+    const cfg: any = await siteJson('engo_schedule.json');
+    if (Array.isArray(cfg?.timers) && cfg.timers.length) {
+      for (let back = 0; back < 8; back++) {
+        const d = new Date(now.getTime() - back * 86400000);
+        const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+        const wd = p.find(x => x.type === 'weekday')!.value;
+        const idx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
+        const hm = `${p.find(x => x.type === 'hour')!.value}:${p.find(x => x.type === 'minute')!.value}`;
+        const cands = cfg.timers.filter((t: any) => t.loops?.[idx] === '1' && (back > 0 || t.time <= hm));
+        if (cands.length) {
+          cands.sort((a: any, b: any) => (a.time < b.time ? 1 : -1));
+          const want: any = { ...(cands[0].set || {}) };
+          const ov = cfg.overrides?.[devId] || {};
+          for (const [k, m] of Object.entries(ov)) {
+            if (k in want && m && typeof m === 'object' && String(want[k]) in (m as any)) want[k] = (m as any)[String(want[k])];
+          }
+          if (typeof want.min_heat_temp_set_f === 'number') return { min: want.min_heat_temp_set_f, warm: String(want.warm_floor ?? 'OFF') };
+        }
+      }
+    }
+  } catch {}
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
   const wd = p.find(x => x.type === 'weekday')!.value, hm = Number(p.find(x => x.type === 'hour')!.value) * 60 + Number(p.find(x => x.type === 'minute')!.value);
   const work = !['Sat', 'Sun'].includes(wd);
-  if (hm < 360 || hm >= 1200) return 120;
-  if (work && hm >= 480 && hm < 840) return 120;
-  return 200;
+  let fl = (hm < 360 || hm >= 1200 || (work && hm >= 480 && hm < 840)) ? 120 : 200;
+  if (devId === TUYA_ENGO_KR && fl === 120) fl = 160;
+  return { min: fl, warm: fl >= 200 ? '3' : 'OFF' };
 }
 // Engo EONE gulvvarmetermostat Oslo (Zigbee via Tuya-gateway). Kun av/på og temp_set 5–30 °C (tideler i Tuya).
 const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
@@ -297,7 +321,8 @@ async function actTuya(b: any): Promise<Out> {
     if (!(t >= 5 && t <= 20) || !(f >= 5 && f <= 15)) return [{ error: 'ferie: temp 5–20 og gulv 5–15 °C' }, 400];
     commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'warm_floor', value: 'OFF' }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }, { code: 'run_mode', value: 'holiday' }];
   } else if (engo && cmd === 'program') {
-    { let fl = engoFloorNow(); if (b.dev === 'engo_kr' && fl === 120) fl = 160; commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl }, { code: 'warm_floor', value: fl >= 200 ? '3' : 'OFF' }]; }
+    const fl = await engoPlanNow(dev);
+    commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl.min }, { code: 'warm_floor', value: fl.warm }];
   } else if (engo && (cmd === 'floor_max' || cmd === 'floor_min')) {
     // Gulvgrenser: maks 18–28 °C (beskytter gulvet), min 5–22 °C. Steg 0,5.
     const t = Number(b.value), [lo, hi] = cmd === 'floor_max' ? [18, 28] : [5, 22];
@@ -357,7 +382,7 @@ async function actMicrotemp(b: any): Promise<Out> {
     VacationEnabled: th.VacationEnabled, VacationBeginDay: th.VacationBeginDay, VacationEndDay: th.VacationEndDay, VacationTemperature: th.VacationTemperature,
   } };
   const r: any = await (await fetch(`${host}/api/Group/UpdateGroup?sessionid=${encodeURIComponent(sid)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })).json().catch(() => ({}));
-  if (r.ErrorCode === 1 || r.ErrorCode === undefined && !r.Success) return [{ error: 'Microtemp svarte med feil' + (r.ErrorCode != null ? ' (kode ' + r.ErrorCode + ')' : '') }, 502];
+  if ((r.ErrorCode != null && r.ErrorCode !== 0) || (r.ErrorCode == null && !r.Success)) return [{ error: 'Microtemp svarte med feil' + (r.ErrorCode != null ? ' (kode ' + r.ErrorCode + ')' : '') }, 502];
   await sleep(2000);
   let now: any = null;
   try { const g1 = await list(); for (const grp of g1.GroupContents || []) for (const t of grp.Thermostats || []) if (String(t.SerialNumber) === serial) now = t; } catch {}
@@ -365,6 +390,7 @@ async function actMicrotemp(b: any): Promise<Out> {
 }
 
 async function actDispatch(email: string, b: any): Promise<Out> {
+  if (b.act === 'program_engo' || b.act === 'program_effektvakt' || b.act === 'program_calib' || b.act === 'program_calib_del') return actProgram(email, b);
   if (b.act === 'ventilasjon') { try { const m = await ventQueue(email, String(b.field || ''), Number(b.value)); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'ventilasjon: ' + String(e?.message || e).slice(0, 80) }, 500]; } }
   if (b.act === 'salus') { try { const m = await salusQueue(email, Number(b.value), String(b.device || 'alle')); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'salus: ' + String(e?.message || e).slice(0, 80) }, 502]; } }
   const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' || b.dev === 'engo_kr' ? 'tuya:' + b.dev : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
@@ -380,8 +406,7 @@ async function actDispatch(email: string, b: any): Promise<Out> {
   return res;
 }
 
-// ---------- Scener fra Homey (Steng/Åpne), faste verdier, samme som knappene på siden ----------
-// Åpne Arendal finnes ikke: der kan bare Adax styres, og det er avgjort at det ikke trengs.
+// ---------- Scener fra Homey eller nettsiden (Steng/Åpne), faste verdier ----------
 const SCENES: Record<string, any> = {
   close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
   open: { arendal: { ax: 20, sa: 24, vent: { airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
@@ -459,6 +484,95 @@ async function runScene(scene: string, place: string, who = 'homey-scene', dry =
   return [{ ok: res.every(x => x.startsWith('✓')), scene, place, results: res }, 200];
 }
 
+// ---------- Program-fane: tidsplaner, effektvakt, varmepumpe-kalibrering, logg og køer ----------
+async function getProgramData() {
+  const safeQ = async (q: string, p: unknown[] = []) => { try { return await sql(q, p); } catch { return []; } };
+  const cfgs = await safeQ("select key, value, updated_at from smarthus_cfg where key in ('engo_schedule','effektvakt','effektvakt_state')");
+  const cmap: Record<string, any> = {};
+  for (const r of cfgs) cmap[r.key] = r.value;
+  let engo: any = null;
+  try { const f = await siteJson('engo_schedule.json'); if (f && f.timers) engo = f; } catch {}
+  const calib = await safeQ('select id, ts, hz, amb, t_in, t_out, volt, amp, coalesce(pf, 0.95) as pf, note from hp_calib order by ts desc limit 25');
+  const log = await safeQ('select ts, email, did, action, code, message from ctl_log order by ts desc limit 30');
+  const salus_queue = await safeQ('select id, created_at, device, setpoint, status, result, done_at from salus_queue order by id desc limit 15');
+  const systemair_queue = await safeQ('select id, created_at, field, value, status, result, done_at from systemair_queue order by id desc limit 15');
+  return { engo, engo_src: cmap.engo_schedule ? 'program' : 'repo', effektvakt: cmap.effektvakt || null, effektvakt_state: cmap.effektvakt_state || null, calib, log, salus_queue, systemair_queue };
+}
+
+async function actProgram(email: string, b: any): Promise<Out> {
+  await sql('create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
+  await sql('create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)');
+  if (b.act === 'program_engo') {
+    // Bare tider, ukedager, gulv min (5–22 °C), komfortnivå, pause og Kristians rom-nattsenking godtas. Enheter, faste verdier og
+    // overstyringer kommer alltid fra config/engo_schedule.json (via site_files), aldri fra forespørselen.
+    const sc = b.schedule;
+    const base: any = await siteJson('engo_schedule.json');
+    if (!base || !base.devices || !Array.isArray(base.timers)) return [{ error: 'Grunnplanen (engo_schedule.json) er ikke lastet opp ennå, prøv igjen etter neste innsamling' }, 503];
+    if (!sc || !Array.isArray(sc.timers) || !sc.timers.length || sc.timers.length > 12) return [{ error: 'ugyldig tidsplan (1–12 regler)' }, 400];
+    const timers: any[] = [];
+    for (const t of sc.timers) {
+      const tm = String(t?.time || ''), lp = String(t?.loops || '');
+      const mn = t?.set?.min_heat_temp_set_f, wf = String(t?.set?.warm_floor ?? 'OFF');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) return [{ error: 'ugyldig klokkeslett: ' + tm.slice(0, 8) }, 400];
+      if (!/^[01]{7}$/.test(lp) || lp === '0000000') return [{ error: 'ugyldige ukedager for ' + tm }, 400];
+      if (!Number.isInteger(mn) || mn < 50 || mn > 220) return [{ error: 'gulv min må være 5–22 °C (' + tm + ')' }, 400];
+      if (!['OFF', '1', '2', '3', '4', '5'].includes(wf)) return [{ error: 'ugyldig komfortnivå for ' + tm }, 400];
+      timers.push({ time: tm, loops: lp, alias: `gulv min ${mn / 10} + komfort ${wf}`, set: { min_heat_temp_set_f: mn, warm_floor: wf } });
+    }
+    const paused = sc.paused === true;
+    const overrides: any = JSON.parse(JSON.stringify(base.overrides || {}));
+    const kr = sc.overrides?.[TUYA_ENGO_KR]?.min_heat_temp_set_f?.['120'];
+    if (kr != null) {
+      if (!Number.isInteger(kr) || kr < 100 || kr > 220) return [{ error: 'Kristians rom nattsenking må være 10–22 °C' }, 400];
+      overrides[TUYA_ENGO_KR] = { ...(overrides[TUYA_ENGO_KR] || {}), min_heat_temp_set_f: { '120': kr } };
+    }
+    // Neon-raden holder bare det Program-fanen kan endre; engo_plan.py slår det sammen med repo-filen.
+    const stored = JSON.stringify({ timers, paused, overrides });
+    await sql("insert into smarthus_cfg (key, value, updated_at) values ('engo_schedule', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()", [stored]);
+    try {
+      const raw = JSON.stringify({ ...base, timers, paused, overrides });
+      const gz = gzipSync(Buffer.from(raw, 'utf8')).toString('base64');
+      const md5 = createHash('md5').update(raw, 'utf8').digest('hex');
+      await sql("insert into site_files (name, body, gz, md5, updated_at) values ('engo_schedule.json', $1, $2, $3, now()) on conflict (name) do update set body=excluded.body, gz=excluded.gz, md5=excluded.md5, updated_at=now()", [raw, gz, md5]);
+    } catch {}
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:engo', $2, 0, null)", [email, paused ? 'pauset' : 'lagret plan (' + timers.length + ' regler)']);
+    return [{ ok: true, message: 'Engo-planen er lagret' }, 200];
+  }
+  if (b.act === 'program_effektvakt') {
+    const c = b.config || {};
+    const enabled = Boolean(c.enabled);
+    const margin_kw = Number(c.margin_kw ?? 0.4);
+    const max_kw = c.max_kw === '' || c.max_kw == null ? null : Number(c.max_kw);
+    if (!Number.isFinite(margin_kw) || margin_kw < 0 || margin_kw > 5) return [{ error: 'margin må være 0–5 kW' }, 400];
+    if (max_kw !== null && (!Number.isFinite(max_kw) || max_kw < 2 || max_kw > 30)) return [{ error: 'maksgrense må være 2–30 kW (eller tom for auto)' }, 400];
+    const val = { enabled, site: 'Arendal', margin_kw, max_kw, trinn: [2, 5, 10, 15, 20, 25] };
+    await sql("insert into smarthus_cfg (key, value, updated_at) values ('effektvakt', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()", [JSON.stringify(val)]);
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:effektvakt', $2, 0, null)", [email, (enabled ? 'på' : 'av') + (max_kw != null ? ' maks ' + max_kw + ' kW' : ' auto')]);
+    return [{ ok: true, config: val, message: 'Effekttrinn-vakt lagret' }, 200];
+  }
+  if (b.act === 'program_calib') {
+    const hz = Number(b.hz), amb = Number(b.amb), t_in = Number(b.t_in), volt = Number(b.volt), amp = Number(b.amp);
+    const t_out = b.t_out === '' || b.t_out == null ? null : Number(b.t_out);
+    const pf = b.pf === '' || b.pf == null ? 0.95 : Number(b.pf);
+    const note = String(b.note || '').slice(0, 160) || null;
+    if (![hz, amb, t_in, volt, amp, pf].every(Number.isFinite) || hz < 0 || hz > 200 || volt < 150 || volt > 270 || amp < 0 || amp > 40 || pf <= 0 || pf > 1) {
+      return [{ error: 'ugyldige kalibreringsverdier' }, 400];
+    }
+    await sql('create table if not exists hp_calib (id serial primary key, ts timestamptz not null default now(), hz numeric, amb numeric, t_in numeric, t_out numeric, volt numeric, amp numeric, pf numeric default 0.95, note text)');
+    const row = (await sql('insert into hp_calib (hz, amb, t_in, t_out, volt, amp, pf, note) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, ts', [hz, amb, t_in, t_out, volt, amp, pf, note]))[0];
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:hp_calib', $2, 0, null)", [email, `nytt punkt ${hz} Hz, ${Math.round(volt * amp * pf)} W`]);
+    return [{ ok: true, id: row?.id, message: 'Kalibreringspunkt lagret' }, 200];
+  }
+  if (b.act === 'program_calib_del') {
+    const id = Number(b.id);
+    if (!Number.isInteger(id) || id <= 0) return [{ error: 'ugyldig id' }, 400];
+    await sql('delete from hp_calib where id = $1', [id]);
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:hp_calib', $2, 0, null)", [email, 'slettet punkt #' + id]);
+    return [{ ok: true, message: 'Slettet kalibreringspunkt #' + id }, 200];
+  }
+  return [{ error: 'ukjent programhandling' }, 400];
+}
+
 function cors(req: Request): Record<string, string> {
   const o = req.headers.get('origin') || '';
   const h: Record<string, string> = { 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Vary': 'Origin' };
@@ -508,6 +622,7 @@ export default {
     try {
       if (req.method === 'GET') {
         const q = new URL(req.url).searchParams;
+        if (q.get('program')) return json(req, await getProgramData());
         if (q.get('cached')) {
           let rows: any[] = [];
           try { rows = await sql('select did, name, on_state, power, ts from plug_state'); } catch {}

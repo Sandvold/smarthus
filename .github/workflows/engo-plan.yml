@@ -1,5 +1,5 @@
 name: Engo tidsplan
-# Skiftene er 06, 08, 14 og 22 Oslo-tid. Cron er UTC, så hvert skifte står med både vintertid (UTC+1) og sommertid (UTC+2).
+# Skiftene er 06, 08, 14 og 20 Oslo-tid. Cron er UTC, så hvert skifte står med både vintertid (UTC+1) og sommertid (UTC+2).
 # Skriptet finner selv riktig verdi ut fra Oslo-tid og ukedag, så ekstra kjøringer gjør ingenting.
 # Kjøres nå som et steg i innsamlingen (Homey starter den hvert kvarter). GitHubs cron var flere timer forsinket.
 on:
@@ -15,9 +15,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests
+      - run: pip install requests "psycopg[binary]"
       - run: python scripts/engo_plan.py
         env:
           TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
           TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
           TUYA_HOST: ${{ vars.TUYA_HOST }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}

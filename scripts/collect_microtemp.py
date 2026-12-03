@@ -12,6 +12,7 @@ SITE = "Oslo"
 OUT = {"error": None, "customer": CUST, "thermostats": []}
 
 def done():
+    incr.preserve_on_error("site/microtemp.json", "thermostats", OUT)
     os.makedirs("site", exist_ok=True)
     json.dump(OUT, open("site/microtemp.json", "w"))
 
