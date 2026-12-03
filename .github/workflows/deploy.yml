@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - site/index.html
+      - site/manifest.json
+      - site/icon.svg
       - .github/workflows/deploy.yml
   workflow_dispatch:
 permissions:
@@ -21,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Bare siden publiseres åpent, data ligger bak innlogging
-        run: mkdir public && cp site/index.html public/
+        run: mkdir public && cp site/index.html site/manifest.json site/icon.svg public/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
