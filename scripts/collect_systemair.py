@@ -14,6 +14,7 @@ SITE = "Arendal"
 OUT = {"error": None, "devices": []}
 
 def done():
+    incr.preserve_on_error("site/systemair.json", "devices", OUT)
     os.makedirs("site", exist_ok=True); json.dump(OUT, open("site/systemair.json", "w"), ensure_ascii=False)
 
 def gql(tok, query, variables=None):
@@ -44,6 +45,7 @@ try:
     with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as qc:
         qc.execute("create table if not exists systemair_queue (id bigserial primary key, created_at timestamptz not null default now(), field text not null, value int not null, status text not null default 'ny', result text, done_at timestamptz)")
         qc.execute("update systemair_queue set status = 'utløpt', done_at = now() where status = 'ny' and created_at < now() - interval '3 hours'")
+        qc.execute("update systemair_queue set status = 'feil', result = 'Kjøringen stoppet uten svar', done_at = now() where status = 'kjører' and created_at < now() - interval '30 minutes'")
         pend = qc.execute("select id, field, value from systemair_queue where status = 'ny' order by id").fetchall()
         for qid, field, value in pend:
             qc.execute("update systemair_queue set status = 'kjører' where id = %s", (qid,))

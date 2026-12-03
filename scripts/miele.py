@@ -39,6 +39,7 @@ if cmd == "token":
 
 OUT = {"error": None, "devices": []}
 def done():
+    incr.preserve_on_error("site/miele.json", "devices", OUT)
     os.makedirs("site", exist_ok=True); json.dump(OUT, open("site/miele.json", "w"))
 row = con.execute("select refresh from miele_auth where id=1").fetchone()
 if not row:

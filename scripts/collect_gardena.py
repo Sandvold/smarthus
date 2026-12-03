@@ -1,16 +1,15 @@
 """Henter Gardena-sensorer og ventiler, lagrer i Neon og skriver site/gardena.json."""
 import json, os, sys, requests, psycopg
 import incr
-ACCOUNTS = [(os.environ.get("GARDENA_CLIENT_ID", "").strip(), os.environ.get("GARDENA_CLIENT_SECRET", "").strip()),
-            (os.environ.get("GARDENA_CLIENT_ID_2", "").strip(), os.environ.get("GARDENA_CLIENT_SECRET_2", "").strip())]
-ACCOUNTS = [a for a in ACCOUNTS if a[0] and a[1]]
+SITES = json.load(open("config/gardena.json")).get("sites", [])
+RAW_ACCOUNTS = [(os.environ.get("GARDENA_CLIENT_ID", "").strip(), os.environ.get("GARDENA_CLIENT_SECRET", "").strip()),
+                (os.environ.get("GARDENA_CLIENT_ID_2", "").strip(), os.environ.get("GARDENA_CLIENT_SECRET_2", "").strip())]
+ACCOUNTS = [(cid, sec, SITES[idx] if idx < len(SITES) else None) for idx, (cid, sec) in enumerate(RAW_ACCOUNTS) if cid and sec]
 if not ACCOUNTS:
     print("Gardena-secrets mangler, hopper over"); sys.exit(0)
 B = "https://api.smart.gardena.dev/v1"
 devs = {}
-SITES = json.load(open("config/gardena.json")).get("sites", [])
-for idx, (cid, sec) in enumerate(ACCOUNTS):
-    site_name = SITES[idx] if idx < len(SITES) else None
+for cid, sec, site_name in ACCOUNTS:
     t = requests.post("https://api.authentication.husqvarnagroup.dev/v1/oauth2/token",
         data={"grant_type": "client_credentials", "client_id": cid, "client_secret": sec}, timeout=30)
     if t.status_code != 200:

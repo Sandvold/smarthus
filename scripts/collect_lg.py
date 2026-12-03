@@ -18,6 +18,7 @@ def hdr():
             "x-client-id": CLIENT, "x-api-key": API_KEY, "x-service-phase": "OP", "Content-Type": "application/json"}
 
 def done():
+    incr.preserve_on_error("site/lg.json", "devices", OUT)
     os.makedirs("site", exist_ok=True); json.dump(OUT, open("site/lg.json", "w"))
 
 def flat(d, pre="", out=None):

@@ -17,7 +17,9 @@ def call(intent, data, token=None):
     return requests.post(URL, headers=h, json={"intent": intent, "data": data}, timeout=30).json()
 
 def done(msg=None):
-    OUT["error"] = msg; os.makedirs("site", exist_ok=True); json.dump(OUT, open("site/aqara.json", "w")); print("Aqara:", msg or len(OUT["devices"]), "enheter")
+    OUT["error"] = msg
+    incr.preserve_on_error("site/aqara.json", "devices", OUT)
+    os.makedirs("site", exist_ok=True); json.dump(OUT, open("site/aqara.json", "w")); print("Aqara:", msg or len(OUT["devices"]), "enheter")
 
 con = psycopg.connect(os.environ["NEON_DATABASE_URL"], autocommit=True)
 con.execute("""create table if not exists aqara_readings (ts timestamptz not null default now(), did text, name text, model text, site text,

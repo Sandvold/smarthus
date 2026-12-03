@@ -111,6 +111,7 @@ const publish = (c, topic, payload) => new Promise((res, rej) => c.publish(topic
     save();
     if (MODE === 'read') {
       // salus2.json brukes av siden; bare termostater med temperatur
+      fs.mkdirSync('site', { recursive: true });
       fs.writeFileSync('site/salus2.json', JSON.stringify({ updated: new Date().toISOString(), source: 'sky', devices: th }));
       rec(3, 'venter', 'Ikke nødvendig ved lesing'); rec(4, 'venter', 'Ikke nødvendig ved lesing'); rec(5, 'venter', 'Venter på godkjenning fra deg'); rec(6, 'venter', '');
       save(); console.log('Lesing ferdig:', th.length, 'termostater'); return;
@@ -159,13 +160,15 @@ const publish = (c, topic, payload) => new Promise((res, rej) => c.publish(topic
         if (t && now[it.device_code] != null && Math.abs(now[it.device_code] - t.val) < 0.01) left.delete(it.device_code);
       }
     }
-    const okN = targets.filter(t => !left.has(t.r.code)).map(t => t.r.name), failN = [...left.values()].map(t => `${t.r.name} (melder ${now[t.r.code] ?? '–'})`);
+    const okTargets = targets.filter(t => !left.has(t.r.code)), okN = okTargets.map(t => t.r.name), failN = [...left.values()].map(t => `${t.r.name} (melder ${now[t.r.code] ?? '–'})`);
     rec(6, failN.length ? 'feil' : 'ok', failN.length ? `Ikke bekreftet: ${failN.join(', ')}` : `Alle ${okN.length} termostater melder ny verdi`);
-    const det = (failN.length ? `Bekreftet ${okN.length} av ${targets.length}. Ikke bekreftet: ${failN.join(', ')}` : `Bekreftet: ${okN.join(', ')} melder ${targets[0].val} °C`);
-    OUT.write = { status: failN.length ? 'ukjent' : 'ok', detail: det, devices: okN, value: targets[0].val };
+    const uniqVals = [...new Set(okTargets.map(t => t.val))];
+    const okTxt = uniqVals.length === 1 ? `${okN.join(', ')} melder ${uniqVals[0]} °C` : okTargets.map(t => `${t.r.name} melder ${t.val} °C`).join(', ');
+    const det = (failN.length ? `Bekreftet ${okN.length} av ${targets.length}. Ikke bekreftet: ${failN.join(', ')}` : `Bekreftet: ${okTxt}`);
+    OUT.write = { status: failN.length ? 'ukjent' : 'ok', detail: det, devices: okN, value: uniqVals.length === 1 ? uniqVals[0] : null };
     if (MODE === 'queue' && qids.length) await sqlq("update salus_queue set status = $2, result = $3, done_at = now() where id = any($1::bigint[])", [qids, failN.length ? 'feil' : 'ok', det.slice(0, 200)]);
     // oppdater salus2.json så siden viser nye verdier
-    try { const again = (await readAll()).devs.map(toRow).filter(r => r.temp != null); fs.writeFileSync('site/salus2.json', JSON.stringify({ updated: new Date().toISOString(), source: 'sky', devices: again })); } catch (e) {}
+    try { const again = (await readAll()).devs.map(toRow).filter(r => r.temp != null); fs.mkdirSync('site', { recursive: true }); fs.writeFileSync('site/salus2.json', JSON.stringify({ updated: new Date().toISOString(), source: 'sky', devices: again })); } catch (e) {}
     save(); console.log(det);
   } catch (e) {
     const i = OUT.steps.findIndex(s => s.status === 'venter');

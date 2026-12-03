@@ -63,3 +63,14 @@ def hourly_skip(path, name):
         print(f"{name}: hentes bare én gang i timen, beholder forrige fil")
         return True
     return False
+
+def preserve_on_error(path, listkey, out):
+    """Behold eksisterende enhetsliste fra forrige cache-fil ved midlertidig API-feil."""
+    if out.get(listkey):
+        return
+    try:
+        prev = json.load(open(path, encoding="utf-8")).get(listkey)
+        if prev:
+            out[listkey] = prev
+    except Exception:
+        pass

@@ -45,6 +45,13 @@ def main():
             aid = a.get("automation_id") or a.get("id")
             print(json.dumps(call("GET", f"/v1.0/homes/{home}/automations/{aid}", token=token), ensure_ascii=False, indent=1))
         return
+    # Valider alle regler før eksisterende automasjoner slettes
+    rules = []
+    for tm in cfg["timers"]:
+        props = dict(tm["set"]) if isinstance(tm.get("set"), dict) else {tm["code"]: tm["value"]}
+        if not props:
+            raise ValueError(f"Tom tidsregel: {tm}")
+        rules.append((tm, props))
     for a in autos:
         if str(a.get("name", "")).startswith("smarthus:"):
             call("DELETE", f"/v1.0/homes/{home}/automations/{a.get('automation_id') or a.get('id')}", token=token)
@@ -52,15 +59,15 @@ def main():
     if cfg.get("fixed"):
         call("POST", f"/v1.0/devices/{dev}/commands", {"commands": cfg["fixed"]}, token)
         print("Satt fast:", cfg["fixed"])
-    for tm in cfg["timers"]:
+    for tm, props in rules:
         body = {"name": "smarthus: " + tm["alias"], "background": "https://images.tuyaeu.com/smart/rule/cover/house.png", "match_type": 1,
                 "conditions": [{"entity_type": 6, "entity_id": "timer", "order_num": 1,
                                 "display": {"date": "", "time": tm["time"], "loops": tm["loops"], "timezone_id": TZ}}],
-                "actions": [{"entity_id": dev, "action_executor": "dpIssue", "executor_property": {tm["code"]: tm["value"]}}]}
+                "actions": [{"entity_id": dev, "action_executor": "dpIssue", "executor_property": props}]}
         try:
             r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
         except RuntimeError as e:
-            if "2008" not in str(e) or "dp" not in tm: raise
+            if "2008" not in str(e) or "dp" not in tm or "value" not in tm: raise
             print("  kode avvist, prøver dp-id", tm["dp"])
             body["actions"][0]["executor_property"] = {str(tm["dp"]): tm["value"]}
             r = call("POST", f"/v1.0/homes/{home}/automations", body, token)
@@ -69,7 +76,7 @@ def main():
             call("PUT", f"/v1.0/homes/{home}/automations/{aid}/actions/enable", token=token)
         except Exception as e:
             print("  (aktivering:", e, ")")
-        print("La inn", tm["time"], tm["loops"], tm["code"], tm["value"], "->", aid)
+        print("La inn", tm["time"], tm["loops"], props, "->", aid)
     print("== Etter")
     for a in call("GET", f"/v1.0/homes/{home}/automations", token=token) or []:
         print(" -", a.get("name"), "på" if a.get("enabled") else "av")

@@ -60,7 +60,7 @@ async function aqara(c: Cfg, intent: string, data: unknown, useToken = true): Pr
 async function call(c: Cfg, intent: string, data: unknown): Promise<any> {
   let r = await aqara(c, intent, data);
   if (r.code === 108 || r.code === 107) {
-    const t = await aqara(c, 'config.auth.refreshToken', { refreshToken: c.refresh });
+    const t = await aqara(c, 'config.auth.refreshToken', { refreshToken: c.refresh }, false);
     if (t.result?.accessToken) {
       c.access = t.result.accessToken; c.refresh = t.result.refreshToken || c.refresh;
       await sql('update aqara_auth set access = $1, refresh = $2, updated = now() where id = 1', [c.access, c.refresh]);
@@ -105,10 +105,11 @@ async function lockTerrasse(email: string, unlock = false, door = 'terrasse'): P
   try {
     const m = url.match(/^https:\/\/webhook\.homey\.app\/([^/]+)\/([^/?]+)/);
     const get = (u: string) => fetch(u, { method: 'GET', signal: AbortSignal.timeout(4000) }).then(x => x.status).catch(() => -1);
-    // Eldre Homey Pro (2016–2019, 24-tegns ID) nås via connect.athom.com. Prøv den først.
+    // Eldre Homey Pro (2016–2019, 24-tegns ID) nås via connect.athom.com. Prøv den først, fall tilbake til webhook.homey.app ved feil.
     const old = m && /^[0-9a-f]{24}$/.test(m[1]) ? await get(`https://${m[1]}.connect.athom.com/api/manager/logic/webhook/${m[2]}?tag=web`) : null;
-    const nw = old !== null ? null : await get(url);
-    const ok = (old !== null && old >= 200 && old < 300) || (old === null && nw !== null && nw >= 200 && nw < 300);
+    const oldOk = old !== null && old >= 200 && old < 300;
+    const nw = oldOk ? null : await get(url);
+    const ok = oldOk || (nw !== null && nw >= 200 && nw < 300);
     code = ok ? 0 : (nw ?? old ?? -1);
     msg = (ok ? 'Success' : 'Feil') + ' old:' + (old ?? '-') + ' new:' + (nw ?? '-');
   } catch { code = -1; msg = 'ingen kontakt med Homey'; }
@@ -256,14 +257,37 @@ async function actHomey(b: any): Promise<Out> {
 
 // Tuya: varmepumpe Arendal. Kun av/på (switch) og temperatur (temp_set 5–80).
 const TUYA_HP = 'bfd14e6aab2c5f419al41c';
-// Samme gulvplan som config/engo_schedule.json: 20 °C 06–20 (hverdager 12 °C 08–14), ellers 12 °C. Tideler.
-function engoFloorNow(): number {
-  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+// Samme gulvplan som config/engo_schedule.json (leses fra site_files hvis synkronisert, ellers standardverdiene under).
+async function engoPlanNow(devId: string): Promise<{ min: number; warm: string }> {
+  const now = new Date();
+  try {
+    const cfg = await siteJson('engo_schedule.json');
+    if (Array.isArray(cfg?.timers) && cfg.timers.length) {
+      for (let back = 0; back < 8; back++) {
+        const d = new Date(now.getTime() - back * 86400000);
+        const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+        const wd = p.find(x => x.type === 'weekday')!.value;
+        const idx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
+        const hm = `${p.find(x => x.type === 'hour')!.value}:${p.find(x => x.type === 'minute')!.value}`;
+        const cands = cfg.timers.filter((t: any) => t.loops?.[idx] === '1' && (back > 0 || t.time <= hm));
+        if (cands.length) {
+          cands.sort((a: any, b: any) => (a.time < b.time ? 1 : -1));
+          const want: any = { ...(cands[0].set || {}) };
+          const ov = cfg.overrides?.[devId] || {};
+          for (const [k, m] of Object.entries(ov)) {
+            if (k in want && m && typeof m === 'object' && String(want[k]) in (m as any)) want[k] = (m as any)[String(want[k])];
+          }
+          if (typeof want.min_heat_temp_set_f === 'number') return { min: want.min_heat_temp_set_f, warm: String(want.warm_floor ?? 'OFF') };
+        }
+      }
+    }
+  } catch {}
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
   const wd = p.find(x => x.type === 'weekday')!.value, hm = Number(p.find(x => x.type === 'hour')!.value) * 60 + Number(p.find(x => x.type === 'minute')!.value);
   const work = !['Sat', 'Sun'].includes(wd);
-  if (hm < 360 || hm >= 1200) return 120;
-  if (work && hm >= 480 && hm < 840) return 120;
-  return 200;
+  let fl = (hm < 360 || hm >= 1200 || (work && hm >= 480 && hm < 840)) ? 120 : 200;
+  if (devId === TUYA_ENGO_KR && fl === 120) fl = 160;
+  return { min: fl, warm: fl >= 200 ? '3' : 'OFF' };
 }
 // Engo EONE gulvvarmetermostat Oslo (Zigbee via Tuya-gateway). Kun av/på og temp_set 5–30 °C (tideler i Tuya).
 const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
@@ -297,7 +321,8 @@ async function actTuya(b: any): Promise<Out> {
     if (!(t >= 5 && t <= 20) || !(f >= 5 && f <= 15)) return [{ error: 'ferie: temp 5–20 og gulv 5–15 °C' }, 400];
     commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'warm_floor', value: 'OFF' }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }, { code: 'run_mode', value: 'holiday' }];
   } else if (engo && cmd === 'program') {
-    { let fl = engoFloorNow(); if (b.dev === 'engo_kr' && fl === 120) fl = 160; commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl }, { code: 'warm_floor', value: fl >= 200 ? '3' : 'OFF' }]; }
+    const fl = await engoPlanNow(dev);
+    commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl.min }, { code: 'warm_floor', value: fl.warm }];
   } else if (engo && (cmd === 'floor_max' || cmd === 'floor_min')) {
     // Gulvgrenser: maks 18–28 °C (beskytter gulvet), min 5–22 °C. Steg 0,5.
     const t = Number(b.value), [lo, hi] = cmd === 'floor_max' ? [18, 28] : [5, 22];
@@ -357,7 +382,7 @@ async function actMicrotemp(b: any): Promise<Out> {
     VacationEnabled: th.VacationEnabled, VacationBeginDay: th.VacationBeginDay, VacationEndDay: th.VacationEndDay, VacationTemperature: th.VacationTemperature,
   } };
   const r: any = await (await fetch(`${host}/api/Group/UpdateGroup?sessionid=${encodeURIComponent(sid)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })).json().catch(() => ({}));
-  if (r.ErrorCode === 1 || r.ErrorCode === undefined && !r.Success) return [{ error: 'Microtemp svarte med feil' + (r.ErrorCode != null ? ' (kode ' + r.ErrorCode + ')' : '') }, 502];
+  if ((r.ErrorCode != null && r.ErrorCode !== 0) || (r.ErrorCode == null && !r.Success)) return [{ error: 'Microtemp svarte med feil' + (r.ErrorCode != null ? ' (kode ' + r.ErrorCode + ')' : '') }, 502];
   await sleep(2000);
   let now: any = null;
   try { const g1 = await list(); for (const grp of g1.GroupContents || []) for (const t of grp.Thermostats || []) if (String(t.SerialNumber) === serial) now = t; } catch {}
@@ -365,6 +390,7 @@ async function actMicrotemp(b: any): Promise<Out> {
 }
 
 async function actDispatch(email: string, b: any): Promise<Out> {
+  if (b.act === 'scene') return runScene(String(b.scene || ''), String(b.place || ''), email);
   if (b.act === 'ventilasjon') { try { const m = await ventQueue(email, String(b.field || ''), Number(b.value)); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'ventilasjon: ' + String(e?.message || e).slice(0, 80) }, 500]; } }
   if (b.act === 'salus') { try { const m = await salusQueue(email, Number(b.value), String(b.device || 'alle')); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'salus: ' + String(e?.message || e).slice(0, 80) }, 502]; } }
   const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' || b.dev === 'engo_kr' ? 'tuya:' + b.dev : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
@@ -380,8 +406,7 @@ async function actDispatch(email: string, b: any): Promise<Out> {
   return res;
 }
 
-// ---------- Scener fra Homey (Steng/Åpne), faste verdier, samme som knappene på siden ----------
-// Åpne Arendal finnes ikke: der kan bare Adax styres, og det er avgjort at det ikke trengs.
+// ---------- Scener fra Homey eller nettsiden (Steng/Åpne), faste verdier ----------
 const SCENES: Record<string, any> = {
   close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
   open: { arendal: { ax: 20, sa: 24, vent: { airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
@@ -424,10 +449,10 @@ async function ventQueue(who: string, field: string, value: number): Promise<str
   await sql('insert into ctl_log (email, did, action, code, message) values ($1,$2,$3,$4,$5)', [who, 'systemair:' + field, 'kø ' + v, 0, null]);
   return '✓ Ventilasjon ' + txt + ' lagt i kø (utføres av Actions, normalt innen 15 minutter)';
 }
-async function runScene(scene: string, place: string): Promise<Out> {
+async function runScene(scene: string, place: string, who = 'homey-scene'): Promise<Out> {
   const c = SCENES[scene]?.[place];
   if (!c) return [{ error: 'ukjent scene eller sted' }, 400];
-  const who = 'homey-scene', res: string[] = [];
+  const res: string[] = [];
   const step = async (txt: string, b: any) => { const [body, st] = await actDispatch(who, b); res.push((st === 200 ? '✓ ' : '✗ ') + txt + (st === 200 ? '' : ': ' + (body as any).error)); };
   const rooms = ((await siteJson('adax.json')).rooms || []).filter((r: any) => placeOf(r.home, r.name) === place);
   const mts = ((await siteJson('microtemp.json')).thermostats || []).filter((t: any) => t.serial && placeOf(t.site, t.name) === place);
