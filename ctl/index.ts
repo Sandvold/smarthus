@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 // Bare disse tre pluggene kan styres.
 export const PLUGS: Record<string, string> = {
@@ -261,7 +261,9 @@ const TUYA_HP = 'bfd14e6aab2c5f419al41c';
 async function engoPlanNow(devId: string): Promise<{ min: number; warm: string }> {
   const now = new Date();
   try {
-    const cfg = await siteJson('engo_schedule.json');
+    let cfg: any = null;
+    try { cfg = (await sql("select value from smarthus_cfg where key = 'engo_schedule'"))[0]?.value; } catch {}
+    if (!cfg) cfg = await siteJson('engo_schedule.json');
     if (Array.isArray(cfg?.timers) && cfg.timers.length) {
       for (let back = 0; back < 8; back++) {
         const d = new Date(now.getTime() - back * 86400000);
@@ -391,6 +393,7 @@ async function actMicrotemp(b: any): Promise<Out> {
 
 async function actDispatch(email: string, b: any): Promise<Out> {
   if (b.act === 'scene') return runScene(String(b.scene || ''), String(b.place || ''), email);
+  if (b.act === 'program_engo' || b.act === 'program_effektvakt' || b.act === 'program_calib' || b.act === 'program_calib_del') return actProgram(email, b);
   if (b.act === 'ventilasjon') { try { const m = await ventQueue(email, String(b.field || ''), Number(b.value)); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'ventilasjon: ' + String(e?.message || e).slice(0, 80) }, 500]; } }
   if (b.act === 'salus') { try { const m = await salusQueue(email, Number(b.value), String(b.device || 'alle')); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'salus: ' + String(e?.message || e).slice(0, 80) }, 502]; } }
   const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' || b.dev === 'engo_kr' ? 'tuya:' + b.dev : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
@@ -482,6 +485,77 @@ async function runScene(scene: string, place: string, who = 'homey-scene'): Prom
   return [{ ok: res.every(x => x.startsWith('✓')), scene, place, results: res }, 200];
 }
 
+// ---------- Program-fane: tidsplaner, effektvakt, varmepumpe-kalibrering, logg og køer ----------
+async function getProgramData() {
+  const safeQ = async (q: string, p: unknown[] = []) => { try { return await sql(q, p); } catch { return []; } };
+  const cfgs = await safeQ("select key, value, updated_at from smarthus_cfg where key in ('engo_schedule','effektvakt','effektvakt_state')");
+  const cmap: Record<string, any> = {};
+  for (const r of cfgs) cmap[r.key] = r.value;
+  let engo = cmap.engo_schedule || null;
+  if (!engo) { try { const f = await siteJson('engo_schedule.json'); if (f && f.timers) engo = f; } catch {} }
+  const calib = await safeQ('select id, ts, hz, amb, t_in, t_out, volt, amp, coalesce(pf, 0.95) as pf, note from hp_calib order by ts desc limit 25');
+  const log = await safeQ('select ts, email, did, action, code, message from ctl_log order by ts desc limit 30');
+  const salus_queue = await safeQ('select id, created_at, device, setpoint, status, result, done_at from salus_queue order by id desc limit 15');
+  const systemair_queue = await safeQ('select id, created_at, field, value, status, result, done_at from systemair_queue order by id desc limit 15');
+  return { engo, effektvakt: cmap.effektvakt || null, effektvakt_state: cmap.effektvakt_state || null, calib, log, salus_queue, systemair_queue };
+}
+
+async function actProgram(email: string, b: any): Promise<Out> {
+  await sql('create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
+  await sql('create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)');
+  if (b.act === 'program_engo') {
+    const sc = b.schedule;
+    if (!sc || !Array.isArray(sc.timers) || !sc.timers.length) return [{ error: 'ugyldig tidsplan (mangler timers)' }, 400];
+    for (const t of sc.timers) {
+      if (!/^\d{2}:\d{2}$/.test(String(t.time || '')) || !/^[01]{7}$/.test(String(t.loops || '')) || !t.set || typeof t.set !== 'object') {
+        return [{ error: 'ugyldig tidsregel: ' + String(t.time || '') }, 400];
+      }
+    }
+    const raw = JSON.stringify(sc);
+    await sql("insert into smarthus_cfg (key, value, updated_at) values ('engo_schedule', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()", [raw]);
+    try {
+      const gz = gzipSync(Buffer.from(raw, 'utf8')).toString('base64');
+      const md5 = createHash('md5').update(raw, 'utf8').digest('hex');
+      await sql("insert into site_files (name, body, gz, md5, updated_at) values ('engo_schedule.json', $1, $2, $3, now()) on conflict (name) do update set body=excluded.body, gz=excluded.gz, md5=excluded.md5, updated_at=now()", [raw, gz, md5]);
+    } catch {}
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:engo', $2, 0, null)", [email, sc.paused ? 'pauset' : 'lagret plan (' + sc.timers.length + ' regler)']);
+    return [{ ok: true, message: 'Engo-planen er lagret' }, 200];
+  }
+  if (b.act === 'program_effektvakt') {
+    const c = b.config || {};
+    const enabled = Boolean(c.enabled);
+    const margin_kw = Number(c.margin_kw ?? 0.4);
+    const max_kw = c.max_kw === '' || c.max_kw == null ? null : Number(c.max_kw);
+    if (!Number.isFinite(margin_kw) || margin_kw < 0 || margin_kw > 5) return [{ error: 'margin må være 0–5 kW' }, 400];
+    if (max_kw !== null && (!Number.isFinite(max_kw) || max_kw < 2 || max_kw > 30)) return [{ error: 'maksgrense må være 2–30 kW (eller tom for auto)' }, 400];
+    const val = { enabled, site: 'Arendal', margin_kw, max_kw, trinn: [2, 5, 10, 15, 20, 25] };
+    await sql("insert into smarthus_cfg (key, value, updated_at) values ('effektvakt', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()", [JSON.stringify(val)]);
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:effektvakt', $2, 0, null)", [email, (enabled ? 'på' : 'av') + (max_kw != null ? ' maks ' + max_kw + ' kW' : ' auto')]);
+    return [{ ok: true, config: val, message: 'Effekttrinn-vakt lagret' }, 200];
+  }
+  if (b.act === 'program_calib') {
+    const hz = Number(b.hz), amb = Number(b.amb), t_in = Number(b.t_in), volt = Number(b.volt), amp = Number(b.amp);
+    const t_out = b.t_out === '' || b.t_out == null ? null : Number(b.t_out);
+    const pf = b.pf === '' || b.pf == null ? 0.95 : Number(b.pf);
+    const note = String(b.note || '').slice(0, 160) || null;
+    if (![hz, amb, t_in, volt, amp, pf].every(Number.isFinite) || hz < 0 || hz > 200 || volt < 150 || volt > 270 || amp < 0 || amp > 40 || pf <= 0 || pf > 1) {
+      return [{ error: 'ugyldige kalibreringsverdier' }, 400];
+    }
+    await sql('create table if not exists hp_calib (id serial primary key, ts timestamptz not null default now(), hz numeric, amb numeric, t_in numeric, t_out numeric, volt numeric, amp numeric, pf numeric default 0.95, note text)');
+    const row = (await sql('insert into hp_calib (hz, amb, t_in, t_out, volt, amp, pf, note) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, ts', [hz, amb, t_in, t_out, volt, amp, pf, note]))[0];
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:hp_calib', $2, 0, null)", [email, `nytt punkt ${hz} Hz, ${Math.round(volt * amp * pf)} W`]);
+    return [{ ok: true, id: row?.id, message: 'Kalibreringspunkt lagret' }, 200];
+  }
+  if (b.act === 'program_calib_del') {
+    const id = Number(b.id);
+    if (!Number.isInteger(id) || id <= 0) return [{ error: 'ugyldig id' }, 400];
+    await sql('delete from hp_calib where id = $1', [id]);
+    await sql("insert into ctl_log (email, did, action, code, message) values ($1, 'program:hp_calib', $2, 0, null)", [email, 'slettet punkt #' + id]);
+    return [{ ok: true, message: 'Slettet kalibreringspunkt #' + id }, 200];
+  }
+  return [{ error: 'ukjent programhandling' }, 400];
+}
+
 function cors(req: Request): Record<string, string> {
   const o = req.headers.get('origin') || '';
   const h: Record<string, string> = { 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Vary': 'Origin' };
@@ -531,6 +605,7 @@ export default {
     try {
       if (req.method === 'GET') {
         const q = new URL(req.url).searchParams;
+        if (q.get('program')) return json(req, await getProgramData());
         if (q.get('cached')) {
           let rows: any[] = [];
           try { rows = await sql('select did, name, on_state, power, ts from plug_state'); } catch {}

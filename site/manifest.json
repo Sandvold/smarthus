@@ -1,0 +1,19 @@
+{
+  "name": "Smarthus",
+  "short_name": "Smarthus",
+  "description": "Privat smarthus-dashbord og styring for Oslo, Arendal og drivhus.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0d0c",
+  "theme_color": "#0a0d0c",
+  "lang": "nb",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
