@@ -424,24 +424,24 @@ async function ventQueue(who: string, field: string, value: number): Promise<str
   await sql('insert into ctl_log (email, did, action, code, message) values ($1,$2,$3,$4,$5)', [who, 'systemair:' + field, 'kø ' + v, 0, null]);
   return '✓ Ventilasjon ' + txt + ' lagt i kø (utføres av Actions, normalt innen 15 minutter)';
 }
-async function runScene(scene: string, place: string): Promise<Out> {
+async function runScene(scene: string, place: string, who = 'homey-scene', dry = false): Promise<Out> {
   const c = SCENES[scene]?.[place];
   if (!c) return [{ error: 'ukjent scene eller sted' }, 400];
-  const who = 'homey-scene', res: string[] = [];
-  const step = async (txt: string, b: any) => { const [body, st] = await actDispatch(who, b); res.push((st === 200 ? '✓ ' : '✗ ') + txt + (st === 200 ? '' : ': ' + (body as any).error)); };
+  const res: string[] = [];
+  const step = async (txt: string, b: any) => { if (dry) { res.push(txt); return; } const [body, st] = await actDispatch(who, b); res.push((st === 200 ? '✓ ' : '✗ ') + txt + (st === 200 ? '' : ': ' + (body as any).error)); };
   const rooms = ((await siteJson('adax.json')).rooms || []).filter((r: any) => placeOf(r.home, r.name) === place);
   const mts = ((await siteJson('microtemp.json')).thermostats || []).filter((t: any) => t.serial && placeOf(t.site, t.name) === place);
   const lanes: Promise<void>[] = [];
-  if (c.sa != null) lanes.push((async () => { try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
+  if (c.sa != null) lanes.push((async () => { if (dry) { res.push('Salus (alle termostater) til ' + c.sa + ' °C, utføres innen 15 min'); return; } try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
   if (scene === 'close' ? c.mt != null : c.sched) lanes.push((async () => { for (const t of mts) await step(t.name + (scene === 'close' ? ' til ' + c.mt + ' °C' : ' tilbake til timeplan'), scene === 'close' ? { act: 'microtemp', serial: t.serial, cmd: 'temp', value: c.mt } : { act: 'microtemp', serial: t.serial, cmd: 'schedule' }); })());
   if (c.engo) lanes.push((async () => {
     for (const [dev, nm] of [['engo', 'Gulvvarme gang'], ['engo_kr', 'Gulvvarme Kristians rom']]) {
       if (scene === 'close') await step(`${nm}: ferie (${c.engo.holiday} °C, gulv min ${c.engo.floor} °C)`, { act: 'tuya', dev, cmd: 'holiday', value: c.engo.holiday, floor: c.engo.floor });
       else await step(`${nm}: tilbake til ukeprogram og gulvplan`, { act: 'tuya', dev, cmd: 'program' });
-      await sleep(3000);
+      if (!dry) await sleep(3000);
     }
   })());
-  if (c.vent) lanes.push((async () => { for (const f of ['airflow', 'temp']) if (c.vent[f] != null) { try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
+  if (c.vent) lanes.push((async () => { for (const f of ['airflow', 'temp']) if (c.vent[f] != null) { if (dry) { res.push('Ventilasjon ' + (f === 'airflow' ? 'luftmengde ' + ['', 'Minimum', 'Lav', 'Normal', 'Høy'][c.vent[f]] : 'tilluft ' + c.vent[f] + ' °C') + ', utføres innen 15 min'); continue; } try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
   lanes.push((async () => { for (const r of rooms) { const v = typeof c.ax === 'number' ? c.ax : c.ax[r.id]; if (v != null) await step(r.name + ' (Adax) til ' + v + ' °C', { act: 'adax', room: r.id, target: v }); } })());
   lanes.push((async () => {
     if (c.dk != null) await step('Daikin til ' + c.dk + ' °C', { act: 'homey', dev: 'daikin', cmd: 'temp', value: c.dk });
@@ -450,10 +450,12 @@ async function runScene(scene: string, place: string): Promise<Out> {
       if (!row) res.push('✗ ' + c.door[1] + ': ingen status');
       else if (row.locked !== false) res.push('✓ ' + c.door[1] + ' er allerede låst');
       else if (row.alarm_contact) res.push('✗ ' + c.door[1] + ': hoppet over, døren er åpen');
+      else if (dry) res.push('Låse ' + c.door[1]);
       else { const [body, st] = await lockTerrasse(who, false, c.door[0]); res.push((st === 200 ? '✓ lås ' : '✗ lås ') + c.door[1] + (st === 200 ? ' (sendt)' : ': ' + (body as any).error)); }
     }
   })());
   await Promise.all(lanes);
+  if (dry) return [{ scene, place, steps: res }, 200];
   return [{ ok: res.every(x => x.startsWith('✓')), scene, place, results: res }, 200];
 }
 
@@ -517,6 +519,8 @@ export default {
       }
       let b: any; try { b = await req.json(); } catch { return json(req, { error: 'ugyldig' }, 400); }
       if (typeof b.act === 'string') { const [body, st] = await actDispatch(email, b); return json(req, body, st); }
+      // Steng/Åpne fra siden: samme scener som Homey (runScene), preview=true viser bare stegene.
+      if (typeof b.scene === 'string' && typeof b.place === 'string') { const [body, st] = await runScene(b.scene, b.place, email, b.preview === true); return json(req, body, st); }
       if (b.lock === 'terrasse' || b.lock === 'inngang') {
         const [body, st] = await lockTerrasse(email, b.unlock === true, b.lock); return json(req, body, st);
       }
