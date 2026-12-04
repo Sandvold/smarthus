@@ -193,7 +193,7 @@ function sec(key,title,sub,body,o={}){
  d._draw=o.draw;d.addEventListener('toggle',()=>{OPEN[k]=d.open;if(d.open&&d._draw)d._draw()});return d}
 const waiting=t=>`<div class="empty">${t}</div>`;
 /* ---------- data ---------- */
-const SERIES=()=>{const by={};ALL.filter(r=>r.kind!=='heatpump').forEach(r=>{(by[r.name]=by[r.name]||[]).push({t:new Date(r.ts),temp:r.temp,hum:r.hum,batt:r.battery,site:r.site})});
+const SERIES=()=>{const by={};ALL.filter(r=>r.kind!=='heatpump'&&r.kind!=='plug').forEach(r=>{(by[r.name]=by[r.name]||[]).push({t:new Date(r.ts),temp:r.temp,hum:r.hum,batt:r.battery,site:r.site})});
  ((AQ&&AQ.devices)||[]).forEach(d=>{const rows=d.rows.filter(r=>r.temp!=null).map(r=>({t:new Date(r.t),temp:r.temp,hum:r.hum,batt:null,site:d.site}));if(rows.length)by[d.name]=rows});
  return Object.entries(by).map(([name,rows],i)=>({name,color:PAL[i%PAL.length],rows,pl:placeOf(rows[rows.length-1].site,name)}))};
 const sensors=pl=>SERIES().filter(s=>s.pl===pl);
@@ -503,6 +503,17 @@ function secLaas(pl){const L=hmList(pl,'lock');if(!L.length)return null;
  const st=L.map(c=>{const d=c.rows[c.rows.length-1].d||{};return d.locked===false?'ulåst':'låst'});
  const dn=pl==='oslo'?['terrasse','Terrasedør']:pl==='arendal'?['inngang','Inngangsdør']:null;const tc=dn&&L.find(c=>c.name===dn[1]);const btn=tc?`<div class="tile"><div class="s">${dn[1]} (Yale)</div><div style="margin-top:8px"><button onclick="lockTerrasse(this,false,'${dn[0]}')" class="btn">Lås</button> <button onclick="lockTerrasse(this,true,'${dn[0]}')" class="btn">Lås opp</button></div><div class="s" data-pm="${dn[0]}"></div></div>`:'';
  return sec('laas','Lås og dører',L.map((c,i)=>c.name+' '+st[i]).join(' · '),el(grid(L.map(homeyCard).join('')+btn+L.map(lockHist).join(''))),{open:false})}
+/* Innerdrivhus (Inkbird ITC-308) og vifte hoveddrivhus (Conecto-plugg), lest fra Tuya. Bare lesing, ingen styring. */
+function secInner(){
+ const li=lastOf(ALL.filter(r=>r.kind==='inkbird')),lf=lastOf(ALL.filter(r=>r.kind==='plug'));
+ if(!li&&!lf)return secPlan('inner','Innerdrivhus Arendal','Inkbird og vifte er lagt til i Tuya og vises her etter neste innhenting (maks 15 min).');
+ const pi=(li&&li.props)||{},pf=(lf&&lf.props)||{},d=v=>typeof v==='number'?v/10:null;
+ const T=[];
+ if(li)T.push(tile('Innerdrivhus nå',li.temp!=null?nf(li.temp,1):null,'°C'),tile('Settpunkt (Inkbird)',d(pi.SetTemp)!=null?nf(d(pi.SetTemp),1):null,'°C'),tile('Grenser (alarm)',d(pi.AL)!=null&&d(pi.AH)!=null?nf(d(pi.AL),0)+' – '+nf(d(pi.AH),0):null,'°C'),tile('Utgang (rå verdi)',pi.OutputState!=null?esc(String(pi.OutputState)):null,''));
+ if(lf){const on=pf.switch_1===true;T.push(tile('Vifte hoveddrivhus',on?'På':'Av',''),tile('Viftens effekt',on&&typeof pf.cur_power==='number'?nf(pf.cur_power/10,0):(on?null:'0'),'W'),tile('Spenning',typeof pf.cur_voltage==='number'?nf(pf.cur_voltage/10,0):null,'V'))}
+ const up=[li&&'Inkbird '+ago(li.ts),lf&&'vifte '+ago(lf.ts)].filter(Boolean).join(' · ');
+ const b=el(`${grid(T.join(''))}<div class="s" style="margin-top:6px">Kun avlesning (ingen styring ennå) · oppdatert ${up}.${pi.Fault?' <span class="warn">⚠ Inkbird melder feil '+esc(String(pi.Fault))+'</span>':''}</div>`);
+ return sec('inner','Innerdrivhus og vifte Arendal',li&&li.temp!=null?nf(li.temp,1)+' °C':'',b,{open:false})}
 function secPlan(key,title,t){return sec(key,title,'ikke koblet ennå',el(waiting(t)),{open:false})}
 function secKjokken(pl){let h='',sub=[];const mine=d=>placeOf(d.site,d.name)===pl;
  if(MI){if(MI.error&&pl==='oslo')h+=waiting('Miele: '+esc(MI.error));
@@ -637,7 +648,7 @@ function placeView(pl){const w=document.createElement('div');PV_CLOSED=pl!=='dri
  const F=pl==='drivhus'?[()=>secDrivTemp(),()=>secDrivStrom(),()=>secDrivDogn(),()=>secKlima(pl),()=>secVarme(pl),()=>secStrom(pl),()=>secHage(pl),()=>secShelly(),()=>secAqara(pl),()=>secLaas(pl),()=>secKjokken(pl)]
   :[()=>secVarme(pl),()=>secStrom(pl),()=>secKlima(pl),()=>secDrivhusIn(pl),()=>secLaas(pl),()=>secHage(pl),()=>secKjokken(pl),()=>secAqara(pl)];
  F.map(f=>safe(f,'en seksjon')).filter(Boolean).forEach(x=>w.appendChild(x));
- if(pl==='drivhus'){w.appendChild(secPlan('inner','Innerdrivhus Arendal','Her kommer temperatur og styring fra Inkbird ITC-308 når den er koblet til Tuya-prosjektet.'));}
+ if(pl==='drivhus'){const x=safe(secInner,'innerdrivhus');x&&w.appendChild(x)}
  if(pl==='arendal')w.appendChild(secPlan('mill','Mill-ovner','Ikke koblet ennå. Trenger å vite hvilken generasjon Mill-ovnene er.'))}
  finally{PV_CLOSED=false}
  return w}
@@ -700,7 +711,7 @@ function secSystemer(){
  src('Systemair SAVE (ventilasjon Arendal)',SY&&!SY.error&&(SY.devices||[]).length,((SY&&SY.devices)||[]).flatMap(c=>c.rows),tt,SY&&SY.error?'feil':'venter'),
  src('Miele (kjøleskap)',MI&&!MI.error&&(MI.devices||[]).length,((MI&&MI.devices)||[]).flatMap(d=>d.rows||[]),tt,MI&&MI.error?'feil':'venter'),
  src('Salus (gulvvarme Arendal)',saDevs().length,saDevs(),d=>new Date(d.at).getTime(),SA&&SA.error?'feil':'venter',6*3600000),
- ['Inkbird ITC-308','todo','ikke koblet'],['Mill','todo','ikke koblet']];
+ ['Mill','todo','ikke koblet']];
  const ic={old:'<span class="warn">● gammel</span>',ok:'<span class="ok">● koblet</span>',wait:'<span class="warn">● venter</span>',todo:'<span class="s">○ mangler</span>'};
  return sec('sys','Datakilder',rows.filter(r=>r[1]==='ok'||r[1]==='old').length+' av '+rows.length+' koblet'+(rows.some(r=>r[1]==='old')?' · '+rows.filter(r=>r[1]==='old').length+' gammel':''),el('<table>'+rows.map(r=>`<tr><td>${r[0]}</td><td style="white-space:nowrap">${ic[r[1]]}</td><td class="s">${r[2]}</td></tr>`).join('')+'</table>'),{open:false})}
 /* ---------- effekttrinn: snitt av de 3 høyeste timene (ulike døgn) denne måneden ---------- */

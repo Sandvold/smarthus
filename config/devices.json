@@ -73,5 +73,37 @@
    "warm_floor",
    "control_algorithm"
   ]
+ },
+ {
+  "id": "08353758d8bfc054d016",
+  "name": "Inkbird innerdrivhus",
+  "site": "innerdrivhus_arendal",
+  "kind": "inkbird",
+  "props": [
+   "SetTemp",
+   "CurrentTempC",
+   "OutputState",
+   "hot",
+   "cold",
+   "AH",
+   "AL",
+   "HD",
+   "CD",
+   "Fault"
+  ]
+ },
+ {
+  "id": "bf570aeb84f9b5f2a5winp",
+  "name": "Vifte hoveddrivhus",
+  "site": "oppvarmet_drivhus_arendal",
+  "kind": "plug",
+  "props": [
+   "switch_1",
+   "cur_power",
+   "cur_voltage",
+   "cur_current",
+   "add_ele",
+   "fault"
+  ]
  }
 ]
