@@ -13,7 +13,9 @@ t = requests.post(B + "/oauth/token", data={"grant_type": "password", "username"
 if t.status_code != 200:
     raise RuntimeError("Zaptec-innlogging feilet: HTTP %s" % t.status_code)
 H = {"Authorization": "Bearer " + t.json()["access_token"]}
-chs = requests.get(B + "/api/chargers", headers=H, timeout=30).json().get("Data") or []
+# Kun egen lader (ZAP226924). Kontoen ser også en nabos lader, den skal aldri leses eller styres.
+OWN = {"8ee4fdf5-b4f3-4093-980c-09f964153f25"}
+chs = [c for c in (requests.get(B + "/api/chargers", headers=H, timeout=30).json().get("Data") or []) if c.get("Id") in OWN]
 def num(x):
     try: return float(x)
     except Exception: return None
@@ -31,7 +33,8 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
         con.execute("insert into zaptec_readings (charger_id,name,online,mode,power_w,session_kwh,v1,i1,i2,i3) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", r)
     out = {}
     PREV, SINCE = incr.prev_entities("site/zaptec.json", "chargers", lambda e: e.get("id"))
-    for cid, name, ts, on, mo, pw, se in con.execute("select charger_id,name,ts,online,mode,power_w,session_kwh from zaptec_readings where ts > %s order by ts", (SINCE or incr.window(30),)).fetchall():
+    PREV = {k: v for k, v in (PREV or {}).items() if k in OWN} if isinstance(PREV, dict) else PREV
+    for cid, name, ts, on, mo, pw, se in con.execute("select charger_id,name,ts,online,mode,power_w,session_kwh from zaptec_readings where ts > %s and charger_id = any(%s) order by ts", (SINCE or incr.window(30), list(OWN))).fetchall():
         d = out.setdefault(cid, {"id": cid, "name": name, "site": SITE, "rows": []})
         f = lambda x: None if x is None else float(x)
         d["rows"].append({"t": ts.isoformat(), "on": f(on), "m": f(mo), "w": f(pw), "kwh": f(se)})

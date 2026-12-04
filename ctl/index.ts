@@ -219,6 +219,7 @@ async function actZaptec(b: any): Promise<Out> {
   if (!t.access_token) return [{ error: 'Zaptec-innlogging feilet' }, 502];
   const H = { Authorization: 'Bearer ' + t.access_token };
   const chs: any = await (await fetch('https://api.zaptec.com/api/chargers', { headers: H, signal: AbortSignal.timeout(8000) })).json().catch(() => ({}));
+  if (b.id !== '8ee4fdf5-b4f3-4093-980c-09f964153f25') return [{ error: 'ukjent lader' }, 404];
   const ch = (chs.Data || []).find((c: any) => c.Id === b.id); if (!ch) return [{ error: 'ukjent lader' }, 404];
   const state = async () => { const st: any = await (await fetch(`https://api.zaptec.com/api/chargers/${b.id}/state`, { headers: H, signal: AbortSignal.timeout(8000) })).json().catch(() => []); const m: Record<number, string> = {}; for (const x of st || []) m[x.StateId] = x.ValueAsString; return { mode: Number(m[710]), final: m[718] }; };
   const s0 = await state();

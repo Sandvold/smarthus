@@ -12,6 +12,7 @@ import requests
 
 TZ = ZoneInfo("Europe/Oslo")
 SITE = "Arendal"
+OWN_CHARGERS = {"8ee4fdf5-b4f3-4093-980c-09f964153f25"}  # nabos lader på kontoen skal aldri styres
 DEFAULT_CFG = {
     "enabled": False,
     "site": SITE,
@@ -218,7 +219,7 @@ def main():
             try:
                 hdr = zaptec_login()
                 chs = requests.get("https://api.zaptec.com/api/chargers", headers=hdr, timeout=20).json().get("Data") or []
-                for ch in chs:
+                for ch in [c for c in chs if c["Id"] in OWN_CHARGERS]:
                     cid = ch["Id"]
                     cname = ch.get("Name") or ch.get("DeviceId") or cid
                     zs = zaptec_state(hdr, cid)
