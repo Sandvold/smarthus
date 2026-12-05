@@ -125,7 +125,7 @@ type Out = [Record<string, unknown>, number];
 
 // Shelly (Stikk oppvarmet drivhus): kun kanalene fra config/shelly.json.
 const SHELLY_DEV = '98a3167b1668';
-const SHELLY_CH: Record<string, string> = { '0': 'Vekstlys', '1': 'Ventilasjonsvifte', '2': 'Uttak 3', '3': 'Uttak 4' };
+const SHELLY_CH: Record<string, string> = { '0': 'Vekstlys', '1': 'Ventilasjonsvifte', '2': 'Inkbird innerdrivhus', '3': 'Uttak 4' };
 function shellyBase(s: Record<string, string>) { const v = (s.SHELLY_SERVER || '').trim().replace(/\/$/, ''); return v ? (v.startsWith('http') ? v : 'https://' + v) : ''; }
 async function shellyOutput(s: Record<string, string>, ch: string): Promise<{ on: boolean; power: number | null } | null> {
   const r: any = await (await fetch(shellyBase(s) + '/device/all_status', { method: 'POST', body: form({ auth_key: s.SHELLY_AUTH_KEY }), signal: AbortSignal.timeout(8000) })).json();
@@ -135,6 +135,7 @@ async function shellyOutput(s: Record<string, string>, ch: string): Promise<{ on
 async function actShelly(b: any): Promise<Out> {
   const ch = String(b.ch);
   if (!(ch in SHELLY_CH) || typeof b.on !== 'boolean') return [{ error: 'ugyldig kanal eller verdi' }, 400];
+  if (ch === '2' && b.on === false) return [{ error: 'Dette uttaket gir strøm til Inkbirden i innerdrivhuset og skal alltid stå på' }, 403];
   const s = await secretsMap();
   if (!s.SHELLY_AUTH_KEY || !shellyBase(s)) return [{ error: 'Shelly er ikke satt opp ennå (kjør Hent målinger)' }, 503];
   let r: any = await (await fetch(shellyBase(s) + '/device/relay/control', { method: 'POST', body: form({ id: SHELLY_DEV, channel: ch, turn: b.on ? 'on' : 'off', auth_key: s.SHELLY_AUTH_KEY }), signal: AbortSignal.timeout(8000) })).json().catch(() => ({}));

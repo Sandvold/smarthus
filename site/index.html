@@ -517,10 +517,11 @@ function secInner(){
  const R=ALL.filter(r=>r.kind==='inkbird'),li=lastOf(R);
  if(!li)return secPlan('inner','Innerdrivhus Arendal','Inkbird ITC-308 er lagt til i Tuya og vises her etter neste innhenting (maks 15 min).');
  const p=li.props||{},d=v=>typeof v==='number'?v/10:null,st=sensors('drivhus').find(x=>x.name===li.name);
- const old=Date.now()-new Date(li.ts)>STALE_MIN*60000;
+ const old=Date.now()-new Date(li.ts)>STALE_MIN*60000,pc=shList().find(c=>/:2$/.test(c.id||'')),pl2=pc&&lastOf(pc.rows),pwOff=pl2&&!pl2.on;
  const T=[tile('Innerdrivhus nå',li.temp!=null?nf(li.temp,1):null,'°C'),tile('Settpunkt (Inkbird)',d(p.SetTemp)!=null?nf(d(p.SetTemp),1):null,'°C'),tile('Alarmgrenser',d(p.AL)!=null&&d(p.AH)!=null?nf(d(p.AL),0)+' – '+nf(d(p.AH),0):null,'°C'),tile('Utgang (rå verdi)',p.OutputState!=null?esc(String(p.OutputState)):null,'')];
+ if(pl2)T.push(tile('Inkbirdens strømforbruk',pl2.on?(pl2.w!=null?nf(pl2.w,1):null):'0','W'));
  const e=st&&frostEta(st);
- const b=el(`${grid(T.join(''))}<div class="s ${old?'warn':''}" style="margin-top:6px">Kun avlesning (ingen styring) · målt ${ago(li.ts)}${e?` · <span class="warn">faller og kan nå 0 °C om ${etaTxt(e)}</span>`:''}${p.Fault?' · <span class="warn">⚠ Inkbird melder feil '+esc(String(p.Fault))+'</span>':''}. Temperaturen er også med i grafen «Temperaturer i alle drivhus».</div>`);
+ const b=el(`${grid(T.join(''))}<div class="s ${old?'warn':''}" style="margin-top:6px">${pwOff?'<span class="warn">⚠ Strømuttaket til Inkbirden er av – slå det på igjen.</span> · ':''}Kun avlesning (ingen styring) · målt ${ago(li.ts)}${e?` · <span class="warn">faller og kan nå 0 °C om ${etaTxt(e)}</span>`:''}${p.Fault?' · <span class="warn">⚠ Inkbird melder feil '+esc(String(p.Fault))+'</span>':''}. Temperaturen er også med i grafen «Temperaturer i alle drivhus».</div>`);
  return sec('inner','Innerdrivhus Arendal',li.temp!=null?nf(li.temp,1)+' °C':'',b,{open:true})}
 /* Vifte hoveddrivhus (oppvarmet drivhus Arendal): Conecto-plugg med effektmåling (Tuya), bare lesing. */
 function secVifte(){
@@ -671,6 +672,7 @@ function placeView(pl){const w=document.createElement('div');PV_CLOSED=pl!=='dri
  return w}
 /* ---------- oversikt ---------- */
 function alerts(all){const A=[];
+ {const pc=shList().find(c=>/:2$/.test(c.id||'')),l=pc&&lastOf(pc.rows);if(l&&!l.on)A.push({k:'inkbirdpwr',pl:'drivhus',lvl:'bad',txt:'Strømuttaket til Inkbirden i innerdrivhuset er av (skal alltid stå på)'})}
  SERIES().forEach(s=>{const l=s.rows[s.rows.length-1],pl=s.pl;
   if(l.temp!=null&&l.temp<=FROST)A.push({k:'frost:'+s.name,pl,lvl:'bad',txt:`Frost i ${esc(s.name)}: ${nf(l.temp)} °C`});
   else{const e=frostEta(s);if(e)A.push({k:'frosteta:'+s.name,pl,lvl:'warn',txt:`${esc(s.name)} er ${nf(l.temp)} °C, faller ${nf(e.rate,1)} °C/t og kan nå 0 °C om ${etaTxt(e)} (anslag)`});
@@ -825,8 +827,8 @@ function devs(){const D=[],HMd=(HM&&HM.devices)||[],sub=(...a)=>a.filter(Boolean
    btns:[on?{t:'Slå av',cls:'danger',run:()=>plug(d.did,false)}:{t:'Slå på',cls:'pri',run:()=>plug(d.did,true)}]})});
  {const lf=lastOf(ALL.filter(r=>r.kind==='plug'));if(lf){const p=lf.props||{},on=p.switch_1===true;D.push({gh:'arendal',key:'tu:plug:vifte',grp:'Lys og stikk',pl:'drivhus',name:lf.name,ic:'fan',on,st:on?'På':'Av',sub:sub(on&&typeof p.cur_power==='number'?nf(p.cur_power/10,0)+' W':'','oppdatert '+ago(lf.ts)+' · kun avlesning'),btns:[]})}}
  shList().filter(c=>c.id&&c.rows.length).forEach(c=>{const l=lastOf(c.rows),on=!!l.on;
-  D.push({gh:'arendal',key:'sh:'+c.id,grp:'Lys og stikk',pl:'drivhus',name:c.name,ic:/lys/i.test(c.name)?'bulb':/vifte|vent/i.test(c.name)?'fan':'power',on,st:on?'På':'Av',sub:sub(on&&l.w!=null?nf(l.w,0)+' W':'','oppdatert '+ago(l.t)),
-   btns:[on?{t:'Slå av',cls:'danger',run:()=>act(null,{act:'shelly',cid:c.id,ch:c.ch,on:false,q:'Slå AV '+c.name+'?'})}:{t:'Slå på',cls:'pri',run:()=>act(null,{act:'shelly',cid:c.id,ch:c.ch,on:true,q:'Slå PÅ '+c.name+'?'})}]})});
+  D.push({gh:'arendal',key:'sh:'+c.id,grp:'Lys og stikk',pl:'drivhus',name:c.name,ic:/lys/i.test(c.name)?'bulb':/vifte|vent/i.test(c.name)?'fan':'power',on,st:on?'På':'Av',sub:sub(on&&l.w!=null?nf(l.w,/:2$/.test(c.id)?1:0)+' W':'',/:2$/.test(c.id)?'strøm til Inkbird, skal alltid stå på':'','oppdatert '+ago(l.t)),
+   btns:/:2$/.test(c.id)?[]:[on?{t:'Slå av',cls:'danger',run:()=>act(null,{act:'shelly',cid:c.id,ch:c.ch,on:false,q:'Slå AV '+c.name+'?'})}:{t:'Slå på',cls:'pri',run:()=>act(null,{act:'shelly',cid:c.id,ch:c.ch,on:true,q:'Slå PÅ '+c.name+'?'})}]})});
  ((ZP&&ZP.chargers)||[]).filter(c=>c.id&&c.rows.length).forEach(c=>{const l=lastOf(c.rows),m=l.m,chg=m===3,lab=l.on===0?'Frakoblet':ZMODE[m]||'Ukjent';
   D.push({key:'zp:'+c.id,grp:'Elbil',pl:placeOf(c.site,c.name),name:c.name||'Lader',ic:'car',on:chg,st:lab,sub:sub(chg&&l.w!=null?nf(l.w/1000,1)+' kW':'',l.kwh!=null?nf(l.kwh,1)+' kWh denne økten':'','oppdatert '+ago(l.t)),
    btns:l.on===0||m===1?[]:[chg?{t:'Pause lading',cls:'danger',run:()=>act(null,{act:'zaptec',id:c.id,cmd:'pause',q:'Pause ladingen?'})}:{t:'Fortsett lading',cls:'pri',run:()=>act(null,{act:'zaptec',id:c.id,cmd:'resume',q:'Fortsette ladingen?'})}]})});
