@@ -1,0 +1,8 @@
+{
+  "serial": "167985",
+  "enabled": true,
+  "comfort": 22,
+  "setback": 12,
+  "windows": [["06:00", "08:00"], ["12:30", "22:00"]],
+  "note": "Prøveuke fra 2026-12-06. Varmt kl 07-08 og 14-22, vinduene inkluderer forvarming (ca. 1 t før 07 og 1,5 t før 14). Samme alle dager."
+}
