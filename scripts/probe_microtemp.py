@@ -30,19 +30,20 @@ for grp in g.get("GroupContents") or []:
                 print("  ", k, "=", v)
 print("tid", tid)
 now = datetime.datetime.utcnow()
-cands = [
-    ("GET", "/api/EnergyUsage/GetEnergyUsage"), ("POST", "/api/EnergyUsage/GetEnergyUsage"),
-    ("GET", "/api/Energy/GetEnergyUsage"), ("POST", "/api/Energy/GetEnergyUsage"),
-    ("GET", "/api/Thermostat/GetEnergyUsage"), ("POST", "/api/Thermostat/GetEnergyUsage"),
-    ("GET", "/api/Group/GetEnergyUsage"), ("POST", "/api/Group/GetEnergyUsage"),
-    ("GET", "/api/Thermostat/GetThermostatEnergyUsage"), ("POST", "/api/Thermostat/GetThermostatEnergyUsage"),
-]
-for m, p in cands:
-    q = {"sessionid": sid, "APIKEY": K}
-    body = {"APIKEY": K, "SessionId": sid, "ThermostatID": tid, "ThermostatId": tid, "Interval": 1, "DateTime": now.strftime("%Y-%m-%dT%H:%M:%S"), "ViewType": 1, "HistoryType": 1}
-    try:
-        resp = requests.request(m, B + p, params=q, json=None if m == "GET" else body, timeout=20)
-        txt = resp.text.replace(sid, "<sid>")[:300]
-        print(m, p, resp.status_code, txt)
-    except Exception as e:
-        print(m, p, "feil", type(e).__name__)
+def tryit(body):
+    resp = requests.post(B + "/api/EnergyUsage/GetEnergyUsage", params={"sessionid": sid, "APIKEY": K}, json=body, timeout=20)
+    try: j = resp.json()
+    except Exception: return resp.status_code, resp.text[:150].replace(sid, "<sid>")
+    eu = j.get("EnergyUsage") if isinstance(j, dict) else None
+    if eu is None: return resp.status_code, str(j)[:200].replace(sid, "<sid>")
+    out = []
+    for e in eu:
+        v = [x.get("EnergyKWattHour") for x in e.get("Usage", [])]
+        out.append({"n": len(v), "sum": round(sum(x or 0 for x in v), 2), "v": [round(x or 0, 2) for x in v[:32]], "andre": [k for k in e if k != "Usage"]})
+    return resp.status_code, out
+for vt in (0, 1, 2, 3):
+    for dt in (now, now - datetime.timedelta(days=1)):
+        body = {"APIKEY": K, "SessionId": sid, "ThermostatID": tid, "ViewType": vt, "DateTime": dt.strftime("%Y-%m-%dT%H:%M:%S")}
+        print("ViewType", vt, dt.date(), tryit(body))
+body = {"APIKEY": K, "SessionId": sid, "ThermostatID": tid, "ViewType": 1, "DateTime": now.strftime("%Y-%m-%dT%H:%M:%S"), "HistoryCount": 7}
+print("HistoryCount 7", tryit(body))
