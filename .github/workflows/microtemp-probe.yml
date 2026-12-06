@@ -1,0 +1,20 @@
+name: Undersøk Microtemp
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python scripts/probe_microtemp.py
+        env:
+          OJ_USERNAME: ${{ secrets.OJ_USERNAME }}
+          OJ_PASSWORD: ${{ secrets.OJ_PASSWORD }}
+          OJ_API_KEY: ${{ secrets.OJ_API_KEY }}
+          OJ_CUSTOMER_ID: ${{ secrets.OJ_CUSTOMER_ID }}
