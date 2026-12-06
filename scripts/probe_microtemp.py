@@ -41,9 +41,18 @@ def tryit(body):
         v = [x.get("EnergyKWattHour") for x in e.get("Usage", [])]
         out.append({"n": len(v), "sum": round(sum(x or 0 for x in v), 2), "v": [round(x or 0, 2) for x in v[:32]], "andre": [k for k in e if k != "Usage"]})
     return resp.status_code, out
-for vt in (0, 1, 2, 3):
-    for dt in (now, now - datetime.timedelta(days=1)):
-        body = {"APIKEY": K, "SessionId": sid, "ThermostatID": tid, "ViewType": vt, "DateTime": dt.strftime("%Y-%m-%dT%H:%M:%S")}
-        print("ViewType", vt, dt.date(), tryit(body))
-body = {"APIKEY": K, "SessionId": sid, "ThermostatID": tid, "ViewType": 1, "DateTime": now.strftime("%Y-%m-%dT%H:%M:%S"), "HistoryCount": 7}
-print("HistoryCount 7", tryit(body))
+ser = None
+for grp in g.get("GroupContents") or []:
+    for t in grp.get("Thermostats") or []:
+        ser = t.get("SerialNumber"); gid = grp.get("GroupId")
+for name, val in (("Id", tid), ("Serial", ser), ("SerialStr", str(ser)), ("GroupId", gid)):
+    for vt in (1, 2, 3):
+        for dt in (now, now - datetime.timedelta(days=2)):
+            body = {"APIKEY": K, "SessionId": sid, "ThermostatID": val, "ViewType": vt, "DateTime": dt.strftime("%Y-%m-%dT%H:%M:%S")}
+            st, o = tryit(body)
+            tot = sum(e["sum"] for e in o) if isinstance(o, list) else None
+            print("ID", name, "ViewType", vt, dt.date(), st, "sum", tot, (o[0]["v"][:8] if isinstance(o, list) and o else o))
+for name in ("ThermostatId", "SerialNumber", "Id"):
+    body = {"APIKEY": K, "SessionId": sid, name: ser, "ViewType": 2, "DateTime": now.strftime("%Y-%m-%dT%H:%M:%S")}
+    st, o = tryit(body)
+    print("felt", name, st, o if not isinstance(o, list) else [e["sum"] for e in o])
