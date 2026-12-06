@@ -60,6 +60,27 @@ try:
         for t in found:
             con.execute("insert into microtemp_readings (serial,name,room,floor,setpoint,heating,mode) values (%s,%s,%s,%s,%s,%s,%s)",
                         (t["serial"], t["name"], t["room"], t["floor"], t["set"], t["heating"], t["mode"]))
+        # Energi (kWh per døgn). Endepunktet vil ha serienummeret som ThermostatID, svarer nyeste dag først, 7 dager per kall.
+        import datetime as _dt
+        from zoneinfo import ZoneInfo
+        con.execute("create table if not exists microtemp_energy (serial text, day date, kwh numeric, primary key (serial, day))")
+        today = _dt.datetime.now(ZoneInfo("Europe/Oslo")).date()
+        for t in found:
+            for off in (0, 7, 14, 21, 28):
+                d0 = today - _dt.timedelta(days=off)
+                try:
+                    e = requests.post(f"https://{HOST}/api/EnergyUsage/GetEnergyUsage", params={"sessionid": sid, "APIKEY": K}, timeout=30,
+                                      json={"APIKEY": K, "SessionId": sid, "ThermostatID": t["serial"], "ViewType": 2, "DateTime": d0.strftime("%Y-%m-%dT12:00:00")}).json()
+                    vals = [x.get("EnergyKWattHour") for x in (e.get("EnergyUsage") or [{}])[0].get("Usage", [])]
+                except Exception:
+                    continue
+                for i, v in enumerate(vals):
+                    if v:  # 0 betyr ikke rapportert ennå
+                        con.execute("insert into microtemp_energy (serial,day,kwh) values (%s,%s,%s) on conflict (serial,day) do update set kwh = excluded.kwh",
+                                    (t["serial"], d0 - _dt.timedelta(days=i), v))
+        OUT["energy"] = {}
+        for s_, d_, k_ in con.execute("select serial, day, kwh from microtemp_energy where day > %s order by day", (today - _dt.timedelta(days=60),)).fetchall():
+            OUT["energy"].setdefault(s_, []).append({"day": d_.isoformat(), "kwh": float(k_)})
         out = {}
         f = lambda x: None if x is None else float(x)
         PREV, SINCE = incr.prev_entities("site/microtemp.json", "thermostats", lambda e: e.get("serial"))
