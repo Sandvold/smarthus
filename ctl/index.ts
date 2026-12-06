@@ -318,10 +318,10 @@ async function actTuya(b: any): Promise<Out> {
     if (!Number.isFinite(t) || t < 5 || t > 30 || Math.round(t * 2) !== t * 2) return [{ error: 'temperatur må være 5–30 °C i steg på 0,5' }, 400];
     commands = [{ code: 'temp_set', value: Math.round(t * 10) }];
   } else if (engo && cmd === 'holiday') {
-    // Ferie: lav gulvgrense, ferietemperatur i 30 dager (avsluttes av «Åpne Oslo»)
+    // Ferie: lav gulvgrense, ferietemperatur i 30 dager (avsluttes av «Åpne Oslo»). run_mode sendes i eget kall etterpå.
     const t = Number(b.value), f = Number(b.floor ?? 5);
     if (!(t >= 5 && t <= 20) || !(f >= 5 && f <= 15)) return [{ error: 'ferie: temp 5–20 og gulv 5–15 °C' }, 400];
-    commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'warm_floor', value: 'OFF' }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }, { code: 'run_mode', value: 'holiday' }];
+    commands = [{ code: 'min_heat_temp_set_f', value: Math.round(f * 10) }, { code: 'warm_floor', value: 'OFF' }, { code: 'holiday_temp_set', value: Math.round(t * 10) }, { code: 'holiday_days_set', value: 30 }];
   } else if (engo && cmd === 'program') {
     const fl = await engoPlanNow(dev);
     commands = [{ code: 'run_mode', value: 'program' }, { code: 'min_heat_temp_set_f', value: fl.min }, { code: 'warm_floor', value: fl.warm }];
@@ -342,13 +342,24 @@ async function actTuya(b: any): Promise<Out> {
   const token = tk.result.access_token;
   const r = await tuyaCall(s, 'POST', `/v1.0/devices/${dev}/commands`, { commands }, token);
   if (!r.success) return [{ error: 'Tuya svarte: ' + String(r.msg || r.code).slice(0, 80) }, 502];
+  if (engo && cmd === 'holiday') {
+    await sleep(1000);
+    const r2 = await tuyaCall(s, 'POST', `/v1.0/devices/${dev}/commands`, { commands: [{ code: 'run_mode', value: 'holiday' }] }, token);
+    if (!r2.success) return [{ error: 'Tuya feriemodus svarte: ' + String(r2.msg || r2.code).slice(0, 80) }, 502];
+  }
   await sleep(2000);
-  const st = await tuyaCall(s, 'GET', `/v1.0/devices/${dev}/status`, undefined, token);
-  const get = (c: string) => (st.result || []).find((x: any) => x.code === c)?.value;
-  const ts = get('temp_set');
+  let st = await tuyaCall(s, 'GET', `/v1.0/devices/${dev}/status`, undefined, token);
+  let get = (c: string) => (st.result || []).find((x: any) => x.code === c)?.value;
+  if (engo && cmd === 'holiday' && get('run_mode') !== 'holiday') {
+    await tuyaCall(s, 'POST', `/v1.0/devices/${dev}/commands`, { commands: [{ code: 'run_mode', value: 'holiday' }] }, token);
+    await sleep(1500);
+    st = await tuyaCall(s, 'GET', `/v1.0/devices/${dev}/status`, undefined, token);
+    get = (c: string) => (st.result || []).find((x: any) => x.code === c)?.value;
+  }
+  const ts = get('temp_set'), rm = get('run_mode');
   const fx = get('max_heat_temp_set_f'), fn = get('min_heat_temp_set_f');
   if (engo && cmd === 'floor_min' && typeof fx === 'number' && Math.round(Number(b.value) * 10) >= fx) { /* termostaten avgjør; vi bare rapporterer */ }
-  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof ts === 'number' ? (engo ? ts / 10 : ts) : null, fmax: typeof fx === 'number' ? fx / 10 : null, fmin: typeof fn === 'number' ? fn / 10 : null }, 200];
+  return [{ ok: true, on: typeof get('switch') === 'boolean' ? get('switch') : null, temp: typeof ts === 'number' ? (engo ? ts / 10 : ts) : null, fmax: typeof fx === 'number' ? fx / 10 : null, fmin: typeof fn === 'number' ? fn / 10 : null, run_mode: rm ?? null }, 200];
 }
 
 
@@ -410,9 +421,23 @@ async function actDispatch(email: string, b: any): Promise<Out> {
 
 // ---------- Scener fra Homey eller nettsiden (Steng/Åpne), faste verdier ----------
 const SCENES: Record<string, any> = {
-  close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
-  open: { arendal: { ax: 20, sa: 24, vent: { airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
+  close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 14, vent: { mode: 1, airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
+  open: { arendal: { ax: 20, sa: 24, vent: { mode: 1, airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
 };
+async function setClosedPlace(place: string, closed: boolean, c: any) {
+  await sql('create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
+  const cur: Record<string, any> = (await sql("select value from smarthus_cfg where key = 'closed_places'"))[0]?.value || {};
+  const next = { ...cur };
+  if (closed) next[place] = { closed: true, since: new Date().toISOString(), adax: typeof c.ax === 'number' ? c.ax : null, ...(c.engo ? { engo: c.engo } : {}) };
+  else delete next[place];
+  const raw = JSON.stringify(next);
+  await sql("insert into smarthus_cfg (key, value, updated_at) values ('closed_places', $1::jsonb, now()) on conflict (key) do update set value = excluded.value, updated_at = now()", [raw]);
+  try {
+    const gz = gzipSync(Buffer.from(raw, 'utf8')).toString('base64');
+    const md5 = createHash('md5').update(raw, 'utf8').digest('hex');
+    await sql("insert into site_files (name, body, gz, md5, updated_at) values ('closed_places.json', $1, $2, $3, now()) on conflict (name) do update set body=excluded.body, gz=excluded.gz, md5=excluded.md5, updated_at=now()", [raw, gz, md5]);
+  } catch {}
+}
 const placeOf = (site: string, name: string) => /drivhus|oppvarmet/i.test((site || '') + ' ' + (name || '')) ? 'drivhus' : /oslo/i.test(site || '') ? 'oslo' : 'arendal';
 async function siteJson(name: string): Promise<any> {
   const r = (await sql('select gz, case when gz is null then body end as body from site_files where name = $1', [name]))[0];
@@ -468,7 +493,8 @@ async function runScene(scene: string, place: string, who = 'homey-scene', dry =
       if (!dry) await sleep(3000);
     }
   })());
-  if (c.vent) lanes.push((async () => { for (const f of ['airflow', 'temp']) if (c.vent[f] != null) { if (dry) { res.push('Ventilasjon ' + (f === 'airflow' ? 'luftmengde ' + ['', 'Minimum', 'Lav', 'Normal', 'Høy'][c.vent[f]] : 'tilluft ' + c.vent[f] + ' °C') + ', utføres innen 15 min'); continue; } try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
+  if (!dry) { try { await setClosedPlace(place, scene === 'close', c); } catch {} }
+  if (c.vent) lanes.push((async () => { for (const f of ['mode', 'airflow', 'temp']) if (c.vent[f] != null) { if (dry) { res.push('Ventilasjon ' + (f === 'mode' ? 'modus ' + (VENT_LABEL[String(c.vent[f])] || c.vent[f]) : f === 'airflow' ? 'luftmengde ' + ['', 'Minimum', 'Lav', 'Normal', 'Høy'][c.vent[f]] : 'tilluft ' + c.vent[f] + ' °C') + ', utføres innen 15 min'); continue; } try { res.push(await ventQueue(who, f, c.vent[f])); } catch (e: any) { res.push('✗ Ventilasjon: ' + String(e?.message || e).slice(0, 60)); } } })());
   lanes.push((async () => { for (const r of rooms) { const v = typeof c.ax === 'number' ? c.ax : c.ax[r.id]; if (v != null) await step(r.name + ' (Adax) til ' + v + ' °C', { act: 'adax', room: r.id, target: v }); } })());
   lanes.push((async () => {
     if (c.dk != null) await step('Daikin til ' + c.dk + ' °C', { act: 'homey', dev: 'daikin', cmd: 'temp', value: c.dk });

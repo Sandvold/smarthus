@@ -13,6 +13,39 @@ t.raise_for_status()
 j = requests.get(API + "/rest/v1/content/", headers={"Authorization": "Bearer " + t.json()["access_token"]}, timeout=30).json()
 homes = {h["id"]: h["name"] for h in j.get("homes", [])}
 with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
+    con.execute("create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())")
+    cp_row = con.execute("select value from smarthus_cfg where key = 'closed_places'").fetchone()
+    closed_places = cp_row[0] if (cp_row and isinstance(cp_row[0], dict)) else {}
+    os.makedirs("site", exist_ok=True)
+    json.dump(closed_places, open("site/closed_places.json", "w", encoding="utf-8"), ensure_ascii=False)
+    # Håndhev stengt-temperatur hvis Adax-appens eget ukesprogram har overstyrt rommet
+    fix_rooms, fix_names = [], []
+    for r in j.get("rooms", []):
+        if r["id"] in IGNORE: continue
+        hname = NAMES.get(homes.get(r.get("homeId")), homes.get(r.get("homeId")) or "")
+        txt = f"{hname} {r.get('name') or ''}".lower()
+        pl = "drivhus" if ("drivhus" in txt or "oppvarmet" in txt) else ("oslo" if "oslo" in txt else "arendal")
+        cp = closed_places.get(pl) or {}
+        want_c = cp.get("adax")
+        if cp.get("closed") and isinstance(want_c, (int, float)):
+            want_100 = int(round(want_c * 100))
+            if r.get("targetTemperature") != want_100:
+                fix_rooms.append({"id": r["id"], "targetTemperature": str(want_100)})
+                fix_names.append((r, want_100, pl, f"{r.get('name')} ({r.get('targetTemperature', 0)/100:.1f}->{want_c})"))
+    if fix_rooms:
+        try:
+            cr = requests.post(API + "/rest/v1/control/", headers={"Authorization": "Bearer " + t.json()["access_token"], "content-type": "application/json"},
+                               json={"rooms": fix_rooms}, timeout=30)
+            ok = cr.ok
+            if ok:
+                for r, want_100, _, _ in fix_names:
+                    r["targetTemperature"] = want_100
+            msg = ", ".join(x[3] for x in fix_names)[:120]
+            con.execute("create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)")
+            con.execute("insert into ctl_log (email, did, action, code, message) values ('stengt-vakt', 'adax', 'hold stengt', %s, %s)", (0 if ok else cr.status_code, msg))
+            print("Adax stengt-vakt:", "OK" if ok else f"HTTP {cr.status_code}", msg)
+        except Exception as e:
+            print("Adax stengt-vakt feilet:", type(e).__name__, str(e)[:100])
     con.execute("""create table if not exists adax_readings (ts timestamptz not null default now(),
         room_id bigint, home text, room text, temp numeric, target numeric, heating boolean)""")
     for r in j.get("rooms", []):
