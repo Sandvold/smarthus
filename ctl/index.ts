@@ -295,6 +295,7 @@ async function engoPlanNow(devId: string): Promise<{ min: number; warm: string }
 const TUYA_ENGO = 'bfe83cd6a52d86835dpyed';
 // Engo i Kristians rom (samme modell og samme gulvplan som gangen).
 const TUYA_ENGO_KR = 'bfdc3a9fc7e8fee00dg4ep';
+const TUYA_ENGO_EM = 'bf0761889b1dc6f8deqvax';
 async function tuyaCall(s: Record<string, string>, method: string, path: string, body: unknown, token = ''): Promise<any> {
   const host = (s.TUYA_HOST || 'https://openapi.tuyaeu.com').replace(/\/$/, '');
   const bs = body === undefined ? '' : JSON.stringify(body);
@@ -309,7 +310,7 @@ async function tuyaCall(s: Record<string, string>, method: string, path: string,
   return (await fetch(host + path, { method, headers: h, body: bs || undefined, signal: AbortSignal.timeout(8000) })).json();
 }
 async function actTuya(b: any): Promise<Out> {
-  const cmd = String(b.cmd), engo = b.dev === 'engo' || b.dev === 'engo_kr', dev = b.dev === 'engo_kr' ? TUYA_ENGO_KR : engo ? TUYA_ENGO : TUYA_HP;
+  const cmd = String(b.cmd), engo = b.dev === 'engo' || b.dev === 'engo_kr' || b.dev === 'engo_em', dev = b.dev === 'engo_kr' ? TUYA_ENGO_KR : b.dev === 'engo_em' ? TUYA_ENGO_EM : engo ? TUYA_ENGO : TUYA_HP;
   if (b.dev != null && !engo) return [{ error: 'ukjent enhet' }, 400];
   let commands: { code: string; value: unknown }[];
   if (cmd === 'on' || cmd === 'off') commands = [{ code: 'switch', value: cmd === 'on' }];
@@ -487,7 +488,7 @@ async function runScene(scene: string, place: string, who = 'homey-scene', dry =
   if (c.sa != null) lanes.push((async () => { if (dry) { res.push('Salus (alle termostater) til ' + c.sa + ' °C, utføres innen 15 min'); return; } try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
   if (scene === 'close' ? c.mt != null : c.sched) lanes.push((async () => { for (const t of mts) await step(t.name + (scene === 'close' ? ' til ' + c.mt + ' °C' : ' tilbake til timeplan'), scene === 'close' ? { act: 'microtemp', serial: t.serial, cmd: 'temp', value: c.mt } : { act: 'microtemp', serial: t.serial, cmd: 'schedule' }); })());
   if (c.engo) lanes.push((async () => {
-    for (const [dev, nm] of [['engo', 'Gulvvarme gang'], ['engo_kr', 'Gulvvarme Kristians rom']]) {
+    for (const [dev, nm] of [['engo', 'Gulvvarme gang'], ['engo_kr', 'Gulvvarme Kristians rom'], ['engo_em', 'Gulvvarme Emelies rom']]) {
       if (scene === 'close') await step(`${nm}: ferie (${c.engo.holiday} °C, gulv min ${c.engo.floor} °C)`, { act: 'tuya', dev, cmd: 'holiday', value: c.engo.holiday, floor: c.engo.floor });
       else await step(`${nm}: tilbake til ukeprogram og gulvplan`, { act: 'tuya', dev, cmd: 'program' });
       if (!dry) await sleep(3000);

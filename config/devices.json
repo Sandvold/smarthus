@@ -105,5 +105,30 @@
    "add_ele",
    "fault"
   ]
+ },
+ {
+  "id": "bf0761889b1dc6f8deqvax",
+  "name": "Emelies rom",
+  "site": "Oslo",
+  "kind": "thermostat",
+  "props": [
+   "switch",
+   "mode",
+   "work_state",
+   "temp_set",
+   "current_temp_floor",
+   "upper_temp",
+   "lower_temp",
+   "temp_correction",
+   "sensor_choose",
+   "run_mode",
+   "child_lock",
+   "sensor_error",
+   "humidity",
+   "max_heat_temp_set_f",
+   "min_heat_temp_set_f",
+   "warm_floor",
+   "control_algorithm"
+  ]
  }
 ]

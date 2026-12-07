@@ -1,7 +1,8 @@
 {
  "devices": {
   "bfe83cd6a52d86835dpyed": "Gang Oslo",
-  "bfdc3a9fc7e8fee00dg4ep": "Kristians rom"
+  "bfdc3a9fc7e8fee00dg4ep": "Kristians rom",
+  "bf0761889b1dc6f8deqvax": "Emelies rom"
  },
  "device": "bfe83cd6a52d86835dpyed",
  "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over.",
