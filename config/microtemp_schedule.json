@@ -3,6 +3,15 @@
   "enabled": true,
   "comfort": 22,
   "setback": 12,
-  "windows": [["06:00", "08:00"], ["12:30", "22:00"]],
-  "note": "Prøveuke fra 2026-12-06. Varmt kl 07-08 og 14-22, vinduene inkluderer forvarming (ca. 1 t før 07 og 1,5 t før 14). Samme alle dager."
+  "windows": [
+    [
+      "05:30",
+      "08:00"
+    ],
+    [
+      "12:30",
+      "22:00"
+    ]
+  ],
+  "note": "Prøveuke fra 2026-12-06. Varmt gulv kl 07-08 og 14-22, vinduene inkluderer forvarming. 7. des: morgenstart flyttet fra 06:00 til 05:30 (gulvet var bare 20 °C kl 07). Samme alle dager."
 }
