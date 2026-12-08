@@ -29,7 +29,7 @@ def load_cfg():
                 row = con.execute("select value from smarthus_cfg where key = 'engo_schedule'").fetchone()
                 if row and isinstance(row[0], dict) and row[0].get("timers"):
                     # Repo-filen er grunnlaget (enheter, faste verdier). Neon-raden (Program-fanen) gir bare tider, pause og overstyringer.
-                    for k in ("timers", "paused", "overrides"):
+                    for k in ("timers", "paused", "overrides", "device_timers"):
                         if k in row[0]:
                             cfg[k] = row[0][k]
                 cp_row = con.execute("select value from smarthus_cfg where key = 'closed_places'").fetchone()
@@ -75,7 +75,7 @@ def main():
         print("Tidsplanen er satt på pause"); return
     now = dt.datetime.now(ZoneInfo("Europe/Oslo"))
     t = wanted(cfg, now)
-    if not t:
+    if not t and not cfg.get("device_timers"):
         print("Ingen regel"); return
     token = call("GET", "/v1.0/token?grant_type=1")["access_token"]
     for dev, name in (cfg.get("devices") or {cfg["device"]: "Engo"}).items():
@@ -85,6 +85,11 @@ def main():
             print(f"{name}: feil {str(e)[:120]}")
 
 def one(cfg, t, now, dev, name, token):
+    own = (cfg.get("device_timers") or {}).get(dev)
+    if own:  # egne tider for denne termostaten
+        t = wanted({"timers": own}, now)
+    if not t:
+        print(f"{name}: ingen regel"); return
     st = {x["code"]: x["value"] for x in call("GET", f"/v1.0/devices/{dev}/status", token=token)}
     if st.get("run_mode") == "holiday":
         print(f"{name}: står på ferie, tidsplanen hopper over"); return

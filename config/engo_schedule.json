@@ -5,7 +5,7 @@
   "bf0761889b1dc6f8deqvax": "Emelies rom"
  },
  "device": "bfe83cd6a52d86835dpyed",
- "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over.",
+ "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over. device_timers: egne tider per termostat som erstatter timers (Kristians rom alt. 2 fra 8. des: start 04:30 og 12:30 hverdager, 04:30 helg, setback 12 uten override).",
  "fixed": [
   {
    "code": "max_heat_temp_set_f",
@@ -54,12 +54,45 @@
    }
   }
  ],
- "overrides": {
-  "bfdc3a9fc7e8fee00dg4ep": {
-   "min_heat_temp_set_f": {
-    "120": 160
+ "overrides": {},
+ "device_timers": {
+  "bfdc3a9fc7e8fee00dg4ep": [
+   {
+    "time": "04:30",
+    "loops": "1111111",
+    "alias": "Alt 2: gulv min 20 + komfort 3 (tidlig start)",
+    "set": {
+     "min_heat_temp_set_f": 200,
+     "warm_floor": "3"
+    }
    },
-   "_merk": "Kristians rom: tynn isopor (ingen Glava) -> nattsenking 16 °C i stedet for 12. Test fra 3. des (alt. 1), deretter 1 uke med tidligere start (alt. 2)."
-  }
+   {
+    "time": "08:00",
+    "loops": "0111110",
+    "alias": "gulv min 12 (hverdager) + komfort av",
+    "set": {
+     "min_heat_temp_set_f": 120,
+     "warm_floor": "OFF"
+    }
+   },
+   {
+    "time": "12:30",
+    "loops": "0111110",
+    "alias": "Alt 2: gulv min 20 + komfort 3 (tidlig start)",
+    "set": {
+     "min_heat_temp_set_f": 200,
+     "warm_floor": "3"
+    }
+   },
+   {
+    "time": "20:00",
+    "loops": "1111111",
+    "alias": "gulv min 12 (kveld/natt) + komfort av",
+    "set": {
+     "min_heat_temp_set_f": 120,
+     "warm_floor": "OFF"
+    }
+   }
+  ]
  }
 }
