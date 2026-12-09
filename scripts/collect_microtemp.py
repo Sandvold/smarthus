@@ -77,7 +77,7 @@ try:
                 for i, v in enumerate(vals):
                     if v:  # 0 betyr ikke rapportert ennå
                         con.execute("insert into microtemp_energy (serial,day,kwh) values (%s,%s,%s) on conflict (serial,day) do update set kwh = excluded.kwh",
-                                    (t["serial"], d0 - _dt.timedelta(days=i), v))
+                                    (t["serial"], d0 - _dt.timedelta(days=i + 1), v))
         OUT["energy"] = {}
         for s_, d_, k_ in con.execute("select serial, day, kwh from microtemp_energy where day > %s order by day", (today - _dt.timedelta(days=60),)).fetchall():
             OUT["energy"].setdefault(s_, []).append({"day": d_.isoformat(), "kwh": float(k_)})
