@@ -1,6 +1,9 @@
 name: Undersøk Microtemp
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        default: probe_microtemp.py
 permissions:
   contents: read
 jobs:
@@ -12,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - run: python scripts/probe_microtemp.py
+      - run: python scripts/${{ inputs.script }}
         env:
           OJ_USERNAME: ${{ secrets.OJ_USERNAME }}
           OJ_PASSWORD: ${{ secrets.OJ_PASSWORD }}
