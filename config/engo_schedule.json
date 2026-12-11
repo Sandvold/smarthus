@@ -5,7 +5,7 @@
   "bf0761889b1dc6f8deqvax": "Emelies rom"
  },
  "device": "bfe83cd6a52d86835dpyed",
- "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over. device_timers: egne tider per termostat som erstatter timers (Kristians rom alt. 2 fra 8. des: start 04:30 og 12:30 hverdager, 04:30 helg, setback 12 uten override). 9. des: alt. 2 (tidlig start) fjernet igjen for Kristians rom. 11. des: Kristians rom bruker ikke rommet om morgenen: ingen morgenvarme (kun 14:00 og 20:00 via device_timers).",
+ "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over. device_timers: egne tider per termostat som erstatter timers (Kristians rom alt. 2 fra 8. des: start 04:30 og 12:30 hverdager, 04:30 helg, setback 12 uten override). 9. des: alt. 2 (tidlig start) fjernet igjen for Kristians rom. 11. des: Kristians rom bruker ikke rommet om morgenen: ingen morgenvarme (kun 14:00 og 20:00 via device_timers). 11. des kveld: Kristians rom nattsenking 14 °C (var 16) for å kutte varmetimer.",
  "fixed": [
   {
    "code": "max_heat_temp_set_f",
@@ -57,7 +57,7 @@
  "overrides": {
   "bfdc3a9fc7e8fee00dg4ep": {
    "min_heat_temp_set_f": {
-    "120": 160,
+    "120": 140,
     "200": 185
    },
    "_merk": "Kristians rom: tynn isopor (ingen Glava) -> nattsenking 16 °C i stedet for 12. Alt. 1 (vanlig start 06:00/14:00) beholdt 9. des: gulv ca. 18,5 °C er varmt nok. 11. des: komforttemp gulv 18,5 °C i stedet for 20 (gulvet nådde aldri 20 og varmet 12-15 t/døgn; 18,5 er varmt nok)."
