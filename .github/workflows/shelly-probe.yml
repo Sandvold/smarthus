@@ -1,6 +1,9 @@
 name: Undersøk Shelly-enheter
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        default: probe_shelly.py
 permissions:
   contents: read
 jobs:
@@ -12,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - run: python scripts/probe_shelly.py
+      - run: python scripts/${{ inputs.script }}
         env:
           SHELLY_SERVER: ${{ secrets.SHELLY_SERVER }}
           SHELLY_AUTH_KEY: ${{ secrets.SHELLY_AUTH_KEY }}
