@@ -10,7 +10,8 @@ t0 = time.time()
 while time.time() - t0 < 540:
     t = datetime.datetime.now().strftime("%H:%M:%S")
     try:
-        st = {x["code"]: x["value"] for x in call("GET", "/v1.0/devices/08353758d8bfc054d016/status", token=token)}
+        pr = call("GET", "/v2.0/cloud/thing/08353758d8bfc054d016/shadow/properties", token=token)["properties"]
+        st = {x["code"]: x["value"] for x in pr}
         ink = f"temp {st.get('CurrentTempC')} set {st.get('SetTemp')} out {st.get('OutputState')} hot {st.get('hot')}"
     except Exception as e:
         ink = "tuya-feil " + str(e)[:60]
