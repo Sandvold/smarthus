@@ -72,7 +72,15 @@ def main():
             "hum": None if e is None else float(e),
             "battery": None if f is None else float(f),
             "kind": g or "sensor", "props": h} for a, b, c, d, e, f, g, h in out]
-    json.dump([r for r in old if r["ts"] >= cutoff] + new, open("site/data.json", "w"))
+    # Siden bruker ikke disse feltene (sjekket mot site/index.html). De blir liggende i databasen, men sendes ikke til nettleseren.
+    drop = {"around_temp", "compressor_strength", "defrost_state", "CurrentTempC", "HD", "CD", "hot", "cold",
+            "add_ele", "cur_current", "control_algorithm", "lower_temp", "upper_temp"}
+    def slim(r):
+        pr = r.get("props")
+        if isinstance(pr, dict):
+            r["props"] = {k: v for k, v in pr.items() if k not in drop}
+        return r
+    json.dump([slim(r) for r in old if r["ts"] >= cutoff] + [slim(r) for r in new], open("site/data.json", "w"), separators=(",", ":"))
 
 if __name__ == "__main__":
     main()

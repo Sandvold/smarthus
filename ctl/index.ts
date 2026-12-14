@@ -264,14 +264,15 @@ async function engoPlanNow(devId: string): Promise<{ min: number; warm: string }
   const now = new Date();
   try {
     const cfg: any = await siteJson('engo_schedule.json');
-    if (Array.isArray(cfg?.timers) && cfg.timers.length) {
+    const tms: any[] = Array.isArray(cfg?.device_timers?.[devId]) && cfg.device_timers[devId].length ? cfg.device_timers[devId] : cfg?.timers;
+    if (Array.isArray(tms) && tms.length) {
       for (let back = 0; back < 8; back++) {
         const d = new Date(now.getTime() - back * 86400000);
         const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
         const wd = p.find(x => x.type === 'weekday')!.value;
         const idx = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(wd);
         const hm = `${p.find(x => x.type === 'hour')!.value}:${p.find(x => x.type === 'minute')!.value}`;
-        const cands = cfg.timers.filter((t: any) => t.loops?.[idx] === '1' && (back > 0 || t.time <= hm));
+        const cands = tms.filter((t: any) => t.loops?.[idx] === '1' && (back > 0 || t.time <= hm));
         if (cands.length) {
           cands.sort((a: any, b: any) => (a.time < b.time ? 1 : -1));
           const want: any = { ...(cands[0].set || {}) };
@@ -407,7 +408,7 @@ async function actDispatch(email: string, b: any): Promise<Out> {
   if (b.act === 'program_engo' || b.act === 'program_effektvakt' || b.act === 'program_calib' || b.act === 'program_calib_del') return actProgram(email, b);
   if (b.act === 'ventilasjon') { try { const m = await ventQueue(email, String(b.field || ''), Number(b.value)); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'ventilasjon: ' + String(e?.message || e).slice(0, 80) }, 500]; } }
   if (b.act === 'salus') { try { const m = await salusQueue(email, Number(b.value), String(b.device || 'alle')); return [m.startsWith('✓') ? { ok: true, message: m } : { error: m }, m.startsWith('✓') ? 200 : 400]; } catch (e: any) { return [{ error: 'salus: ' + String(e?.message || e).slice(0, 80) }, 502]; } }
-  const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' || b.dev === 'engo_kr' ? 'tuya:' + b.dev : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
+  const key = b.act === 'shelly' ? 'shelly:' + b.ch : b.act === 'adax' ? 'adax:' + b.room : b.act === 'gardena' ? 'gardena:' + b.id : b.act === 'zaptec' ? 'zaptec:' + b.id : b.act === 'homey' ? 'homey:' + b.dev : b.act === 'tuya' ? (b.dev === 'engo' || b.dev === 'engo_kr' || b.dev === 'engo_em' ? 'tuya:' + b.dev : 'tuya:hp') : b.act === 'microtemp' ? 'microtemp:' + String(b.serial).slice(0, 20) : '';
   if (!key) return [{ error: 'ukjent handling' }, 400];
   await sql('create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)');
   if ((await sql("select 1 from ctl_log where did = $1 and ts > now() - interval '3 seconds' limit 1", [key])).length) return [{ error: 'for raskt, vent noen sekunder' }, 429];

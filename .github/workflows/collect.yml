@@ -17,6 +17,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests "psycopg[binary]"
+      - name: Hent forrige eksport (sparer Neon-trafikk). Må komme før Engo-planen, ellers overskriver gamle filer den ferske engo_schedule.json
+        uses: actions/cache@v4
+        with:
+          path: site/*.json
+          key: site-json-${{ github.run_id }}
+          restore-keys: site-json-
       - name: Engo tidsplan (gulvvarme gang Oslo)
         run: python scripts/engo_plan.py
         continue-on-error: true
@@ -25,12 +31,6 @@ jobs:
           TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
           TUYA_HOST: ${{ vars.TUYA_HOST }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      - name: Hent forrige eksport (sparer Neon-trafikk)
-        uses: actions/cache@v4
-        with:
-          path: site/*.json
-          key: site-json-${{ github.run_id }}
-          restore-keys: site-json-
       - run: python scripts/collect.py
         continue-on-error: true
         env:
