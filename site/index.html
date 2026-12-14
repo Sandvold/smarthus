@@ -563,14 +563,15 @@ function secDrivTemp(){
   drawLine('ch-dt','leg-dt','tb-dt',S.filter(s=>sel[s.name]!==false).map(s=>({...s,pts:s.pts.filter(p=>p.t>s0)})).filter(s=>s.pts.length),'t','°C',FROST,1)};
  return sec('dtemp','Temperaturer i alle drivhus',all.length+' målere',b,{open:true,draw})}
 let STR=null;
-const osloDay=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Oslo'});
+const _odF=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',year:'numeric',month:'2-digit',day:'2-digit'}),_odC=new Map();
+const osloDay=t=>{const k=+new Date(t);let v=_odC.get(k);if(v===undefined){v=_odF.format(k);if(_odC.size>200000)_odC.clear();_odC.set(k,v)}return v};
 function secDrivStrom(){
  const sites=(STR&&STR.sites)||[];if(!sites.length)return null;
  const build=N=>{const days=[...new Set(Array.from({length:N},(_,i)=>osloDay(Date.now()-(N-1-i)*86400000)))];
   const data=sites.map((st,si)=>{const pl=/oslo/i.test(st.name)?'oslo':'arendal',color=PAL[si%PAL.length];
    const dev=st.devices.map(d=>({name:d.name,v:days.map(x=>d.days[x]!=null?d.days[x]:null)}));
    const tem=sensors('drivhus').filter(x=>ghHome(x.rows[x.rows.length-1].site,x.name)===pl).map(x=>({name:x.name,
-    v:days.map(d=>{const a=x.rows.filter(r=>r.temp!=null&&osloDay(r.t)===d).map(r=>r.temp);return a.length?a.reduce((p,q)=>p+q,0)/a.length:null})}));
+    v:(()=>{const g={};x.rows.forEach(r=>{if(r.temp==null)return;const k=osloDay(r.t);(g[k]=g[k]||[]).push(r.temp)});return days.map(d=>{const a=g[d];return a&&a.length?a.reduce((p,q)=>p+q,0)/a.length:null})})()}));
    const tot=days.map((_,i)=>dev.some(d=>d.v[i]!=null)?dev.reduce((p,d)=>p+(d.v[i]||0),0):null);
    return{st,color,dev,tem,tot}});return{days,data,n:days.length}};
  const init=build(8);
