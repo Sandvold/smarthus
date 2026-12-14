@@ -13,6 +13,8 @@ with psycopg.connect(url) as con:
     have = dict(con.execute("select name, md5 from site_files where gz is not null").fetchall())
     n = skip = 0; raw = packed = 0
     files = sys.argv[1:] or sorted(glob.glob("site/*.json"))  # valgfritt: bare navngitte filer
+    skip_names = {x.strip() for x in os.environ.get("SKIP_FILES", "").split(",") if x.strip()}  # filer en annen jobb eier (unngår å overskrive nyere kopi)
+    files = [f for f in files if os.path.basename(f) not in skip_names]
     for p in files:
         name = os.path.basename(p)
         body = open(p, encoding="utf-8").read()

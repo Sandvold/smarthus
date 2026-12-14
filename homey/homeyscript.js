@@ -1,5 +1,5 @@
 // HomeyScript: send status for utvalgte enheter til smarthus-portalen (GitHub).
-// Kjøres fra en Flow hvert 15. minutt ("Every 15 minutes" -> "Run script").
+// Kjøres fra en Flow hvert 20. minutt ("Every 15 minutes" -> "Run script").
 const TOKEN = 'LIM_INN_GITHUB_TOKEN_HER'; // fine-grained token, kun repoet Sandvold/smarthus
 
 // Navn i Homey -> sted og type

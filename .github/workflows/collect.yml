@@ -1,14 +1,19 @@
 name: Hent målinger
 on:
   schedule:
-    - cron: "23 */3 * * *"
+    - cron: "3 */3 * * *"
   workflow_dispatch:
+    inputs:
+      slow:
+        description: "Kjør også de trege kildene (ellers bare første kjøring hver time)"
+        default: "false"
 permissions:
   contents: read
 concurrency:
   group: collect
   cancel-in-progress: false
 jobs:
+  # Raske kilder hvert 20. minutt (startes fra Homey via homey.yml). Trege kilder går i egen jobb, bare én gang i timen.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -77,38 +82,11 @@ jobs:
           OJ_API_KEY: ${{ secrets.OJ_API_KEY }}
           OJ_CUSTOMER_ID: ${{ secrets.OJ_CUSTOMER_ID }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      - run: python scripts/collect_salus.py
-        continue-on-error: true
-        env:
-          SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
-          SALUS_PASSWORD: ${{ secrets.SALUS_PASSWORD }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js aws-iot-device-sdk node-fetch@2
-        continue-on-error: true
-      - run: node scripts/salus_cloud.cjs
-        continue-on-error: true
-        env:
-          SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
-          SALUS_PASSWORD: ${{ secrets.SALUS_PASSWORD }}
-          MODE: read
-      - run: python scripts/collect_lg.py
-        continue-on-error: true
-        env:
-          LG_THINQ_PAT: ${{ secrets.LG_THINQ_PAT }}
-          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/collect_systemair.py
         continue-on-error: true
         env:
           SYSTEMAIR_EMAIL: ${{ secrets.SYSTEMAIR_EMAIL }}
           SYSTEMAIR_PASSWORD: ${{ secrets.SYSTEMAIR_PASSWORD }}
-          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      - run: python scripts/miele.py collect
-        continue-on-error: true
-        env:
-          MIELE_CLIENT_ID: ${{ secrets.MIELE_CLIENT_ID }}
-          MIELE_CLIENT_SECRET: ${{ secrets.MIELE_CLIENT_SECRET }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/collect_aqara.py
         continue-on-error: true
@@ -142,17 +120,82 @@ jobs:
         continue-on-error: true
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      - run: python scripts/upload_site.py
+        continue-on-error: true
+        env:
+          SKIP_FILES: lg.json,vw.json,salus.json,salus2.json,salustest.json,miele.json,drivhusstrom.json,hp_power.json
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+  # Trege kilder: kjører samtidig med den raske jobben (databasen våkner bare én gang), men bare i første kjøring hver time.
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skal de trege kildene kjøre nå?
+        id: gate
+        run: |
+          m=$(date -u +%M)
+          if [ "${{ inputs.slow }}" = "true" ] || [ "$((10#$m))" -lt 20 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "Kjører trege kilder (minutt $m)"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Hopper over trege kilder (minutt $m)"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+      - run: pip install requests "psycopg[binary]"
+        if: steps.gate.outputs.run == 'true'
+      - name: Hent forrige eksport av trege kilder (eget cachenavn, ikke site-json-)
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: site/*.json
+          key: slowjson-${{ github.run_id }}
+          restore-keys: slowjson-
+      - run: python scripts/collect_salus.py
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
+          SALUS_PASSWORD: ${{ secrets.SALUS_PASSWORD }}
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: "22"
+      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js aws-iot-device-sdk node-fetch@2
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+      - run: node scripts/salus_cloud.cjs
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
+          SALUS_PASSWORD: ${{ secrets.SALUS_PASSWORD }}
+          MODE: read
+      - run: python scripts/collect_lg.py
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          LG_THINQ_PAT: ${{ secrets.LG_THINQ_PAT }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      - run: python scripts/miele.py collect
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          MIELE_CLIENT_ID: ${{ secrets.MIELE_CLIENT_ID }}
+          MIELE_CLIENT_SECRET: ${{ secrets.MIELE_CLIENT_SECRET }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/collect_vw.py
+        if: steps.gate.outputs.run == 'true'
         continue-on-error: true
         env:
           VW_USERNAME: ${{ secrets.VW_USERNAME }}
           VW_PASSWORD: ${{ secrets.VW_PASSWORD }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/export_drivhusstrom.py
+        if: steps.gate.outputs.run == 'true'
         continue-on-error: true
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/sync_ctl_secrets.py
+        if: steps.gate.outputs.run == 'true'
         continue-on-error: true
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -179,10 +222,12 @@ jobs:
           OJ_API_KEY: ${{ secrets.OJ_API_KEY }}
           OJ_CUSTOMER_ID: ${{ secrets.OJ_CUSTOMER_ID }}
       - run: python scripts/hp_power.py
+        if: steps.gate.outputs.run == 'true'
         continue-on-error: true
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      - run: python scripts/upload_site.py
+      - run: python scripts/upload_site.py site/lg.json site/vw.json site/salus.json site/salus2.json site/salustest.json site/miele.json site/drivhusstrom.json site/hp_power.json
+        if: steps.gate.outputs.run == 'true'
         continue-on-error: true
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
