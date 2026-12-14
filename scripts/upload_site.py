@@ -15,6 +15,8 @@ with psycopg.connect(url) as con:
     files = sys.argv[1:] or sorted(glob.glob("site/*.json"))  # valgfritt: bare navngitte filer
     skip_names = {x.strip() for x in os.environ.get("SKIP_FILES", "").split(",") if x.strip()}  # filer en annen jobb eier (unngår å overskrive nyere kopi)
     files = [f for f in files if os.path.basename(f) not in skip_names]
+    for f in [f for f in files if not os.path.exists(f)]: print("Finnes ikke i denne kjøringen, hopper over:", f)
+    files = [f for f in files if os.path.exists(f)]
     for p in files:
         name = os.path.basename(p)
         body = open(p, encoding="utf-8").read()
