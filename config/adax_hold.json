@@ -1,0 +1,14 @@
+{
+ "note": "Test 15. des: Soverom nede (Adax) styres av tidsplan. Vakten (collect_adax.py, hvert 20. min) setter måltemperaturen tilbake hvis noe annet (Adax-program, Tibber) har endret den. Hver korreksjon logges i ctl_log (email 'adax-hold') så vi ser hvor ofte noe overstyrer. Fjern rommet fra 'rooms' for å slå av.",
+ "rooms": {
+  "161717": {
+   "name": "Soverom nede",
+   "schedule": [
+    {"time": "06:00", "target": 20},
+    {"time": "08:00", "target": 16},
+    {"time": "14:00", "target": 20},
+    {"time": "19:00", "target": 16}
+   ]
+  }
+ }
+}

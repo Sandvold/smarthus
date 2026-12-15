@@ -8,6 +8,18 @@ API = "https://api-1.adax.no/client-api"
 _CFG = json.load(open("config/adax.json"))
 NAMES = _CFG.get("homes", {})
 IGNORE = set(_CFG.get("ignore_rooms", []))
+try:
+    HOLD = json.load(open("config/adax_hold.json")).get("rooms", {})
+except Exception:
+    HOLD = {}
+def hold_target(sched):
+    """Ønsket måltemperatur nå (Oslo-tid): siste tidspunkt som har passert, ellers gårsdagens siste."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("Europe/Oslo")).strftime("%H:%M")
+    s = sorted(sched, key=lambda x: x["time"])
+    prev = [x for x in s if x["time"] <= now]
+    return (prev[-1] if prev else s[-1])["target"]
 t = requests.post(API + "/auth/token", data={"grant_type": "password", "username": ID, "password": PW}, timeout=30)
 t.raise_for_status()
 j = requests.get(API + "/rest/v1/content/", headers={"Authorization": "Bearer " + t.json()["access_token"]}, timeout=30).json()
@@ -32,6 +44,28 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
             if r.get("targetTemperature") != want_100:
                 fix_rooms.append({"id": r["id"], "targetTemperature": str(want_100)})
                 fix_names.append((r, want_100, pl, f"{r.get('name')} ({r.get('targetTemperature', 0)/100:.1f}->{want_c})"))
+    # Tidsplan-vakt (test): hold rommet på ønsket temperatur etter config/adax_hold.json
+    hold_names = []
+    for r in j.get("rooms", []):
+        h = HOLD.get(str(r["id"]))
+        if not h or r["id"] in IGNORE or any(f["id"] == r["id"] for f in fix_rooms): continue
+        want_100 = int(round(hold_target(h["schedule"]) * 100))
+        if r.get("targetTemperature") != want_100:
+            fix_rooms.append({"id": r["id"], "targetTemperature": str(want_100)})
+            hold_names.append((r, want_100, f"{r.get('name')} ({r.get('targetTemperature', 0)/100:.1f}->{want_100/100:.0f})"))
+    if hold_names:
+        try:
+            cr = requests.post(API + "/rest/v1/control/", headers={"Authorization": "Bearer " + t.json()["access_token"], "content-type": "application/json"},
+                               json={"rooms": [f for f in fix_rooms if any(f["id"] == x[0]["id"] for x in hold_names)]}, timeout=30)
+            if cr.ok:
+                for r, want_100, _ in hold_names: r["targetTemperature"] = want_100
+            msg = ", ".join(x[2] for x in hold_names)[:120]
+            con.execute("create table if not exists ctl_log (ts timestamptz not null default now(), email text, did text, action text, code int, message text)")
+            con.execute("insert into ctl_log (email, did, action, code, message) values ('adax-hold', 'adax', 'hold plan', %s, %s)", (0 if cr.ok else cr.status_code, msg))
+            print("Adax hold:", "OK" if cr.ok else f"HTTP {cr.status_code}", msg)
+        except Exception as e:
+            print("Adax hold feilet:", type(e).__name__, str(e)[:100])
+        fix_rooms = [f for f in fix_rooms if not any(f["id"] == x[0]["id"] for x in hold_names)]
     if fix_rooms:
         try:
             cr = requests.post(API + "/rest/v1/control/", headers={"Authorization": "Bearer " + t.json()["access_token"], "content-type": "application/json"},
