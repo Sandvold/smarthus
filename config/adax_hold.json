@@ -27,7 +27,7 @@
    "schedule": [
     {
      "time": "06:00",
-     "target": 21
+     "target": 20
     },
     {
      "time": "08:00",
@@ -35,7 +35,7 @@
     },
     {
      "time": "15:00",
-     "target": 21
+     "target": 20
     },
     {
      "time": "22:00",

@@ -1,17 +1,17 @@
 {
-  "serial": "167985",
-  "enabled": true,
-  "comfort": 22,
-  "setback": 12,
-  "windows": [
-    [
-      "05:30",
-      "08:00"
-    ],
-    [
-      "13:30",
-      "22:00"
-    ]
+ "serial": "167985",
+ "enabled": true,
+ "comfort": 21,
+ "setback": 12,
+ "windows": [
+  [
+   "05:30",
+   "08:00"
   ],
-  "note": "Prøveuke fra 2026-12-06. Gulvet skal være varmt kl 07-08 og 15:30-22. Vinduene inkluderer forvarming: morgen fra 05:30 (flyttet 7. des), ettermiddag fra 13:30 (flyttet 7. des, gulv trenger ikke være varmt før 15:30). Samme alle dager. 7. des kveld: komfort hevet fra 22 til 26 °C (betonggulv kjennes kjølig ved 22; termostatens «rom»-føler sitter i en kald veggboks og brukes ikke). 8. des kveld: komfort senket til 22 °C (26 ga for høyt forbruk og 24 er mer enn varmt nok; 22 gir jevn lunk)."
+  [
+   "13:30",
+   "22:00"
+  ]
+ ],
+ "note": "Prøveuke fra 2026-12-06. Gulvet skal være varmt kl 07-08 og 15:30-22. Vinduene inkluderer forvarming: morgen fra 05:30 (flyttet 7. des), ettermiddag fra 13:30 (flyttet 7. des, gulv trenger ikke være varmt før 15:30). Samme alle dager. 7. des kveld: komfort hevet fra 22 til 26 °C (betonggulv kjennes kjølig ved 22; termostatens «rom»-føler sitter i en kald veggboks og brukes ikke). 8. des kveld: komfort senket til 22 °C (26 ga for høyt forbruk og 24 er mer enn varmt nok; 22 gir jevn lunk). 17. des: komfort senket fra 22 til 21 °C for å spare strøm."
 }
