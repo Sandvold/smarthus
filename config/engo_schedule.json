@@ -5,7 +5,7 @@
   "bf0761889b1dc6f8deqvax": "Emelies rom"
  },
  "device": "bfe83cd6a52d86835dpyed",
- "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over. device_timers: egne tider per termostat som erstatter timers (Kristians rom alt. 2 fra 8. des: start 04:30 og 12:30 hverdager, 04:30 helg, setback 12 uten override). 9. des: alt. 2 (tidlig start) fjernet igjen for Kristians rom. 11. des: Kristians rom bruker ikke rommet om morgenen: ingen morgenvarme (kun 14:00 og 20:00 via device_timers). 11. des kveld: Kristians rom nattsenking 14 °C (var 16) for å kutte varmetimer. 13. des: Kristians rom komfortgulv 17,5 °C (var 18,5): gulvet fortsatt godt varmt.",
+ "note": "Gulvvarme Oslo (gang og Kristians rom, samme plan). loops: 7 tegn, søndag først (1000000 = søndag). Temperaturer i tideler °C. warm_floor = «Komfort varmt gulv» (OFF, 1–5). «device» brukes bare av det gamle tuya_timers.py. run_mode=program i fixed: overstyrer midlertidig/manuell romtemperatur satt på termostaten (ukeprogrammet bestemmer romtemp). Ferie hoppes over. device_timers: egne tider per termostat som erstatter timers (Kristians rom alt. 2 fra 8. des: start 04:30 og 12:30 hverdager, 04:30 helg, setback 12 uten override). 9. des: alt. 2 (tidlig start) fjernet igjen for Kristians rom. 11. des: Kristians rom bruker ikke rommet om morgenen: ingen morgenvarme (kun 14:00 og 20:00 via device_timers). 11. des kveld: Kristians rom nattsenking 14 °C (var 16) for å kutte varmetimer. 13. des: Kristians rom komfortgulv 17,5 °C (var 18,5): gulvet fortsatt godt varmt. 17. des: kveldsenking flyttet fra 20:00 til 19:00 for alle Engo-termostater (Gang, Kristians rom, Emelies rom).",
  "fixed": [
   {
    "code": "max_heat_temp_set_f",
@@ -45,7 +45,7 @@
    }
   },
   {
-   "time": "20:00",
+   "time": "19:00",
    "loops": "1111111",
    "alias": "gulv min 12 (kveld/natt) + komfort av",
    "set": {
@@ -75,7 +75,7 @@
     }
    },
    {
-    "time": "20:00",
+    "time": "19:00",
     "loops": "1111111",
     "alias": "Kristians rom: senking (kveld/natt)",
     "set": {
