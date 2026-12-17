@@ -37,11 +37,11 @@ SIG_COLS = ("id,msg_id,sign,track,status,entry_date::text as entry_date,entry_pr
             "alt_exit_price::float as alt_exit_price,alt_return::float as alt_return,note,published_at::text as published_at")
 
 UPD_SIGNALS = (
-    "update signals s set status=x.status, entry_date=x.entry_date, entry_price=x.entry_price, shares=x.shares, "
+    "update signals s set track=x.track, status=x.status, entry_date=x.entry_date, entry_price=x.entry_price, shares=x.shares, "
     "cost_basis_nok=x.cost_basis_nok, exit_date=x.exit_date, exit_price=x.exit_price, net_return=x.net_return, "
     "pnl_nok=x.pnl_nok, last_price=x.last_price, last_price_date=x.last_price_date, alt_exit_date=x.alt_exit_date, "
     "alt_exit_price=x.alt_exit_price, alt_return=x.alt_return, note=x.note "
-    "from json_to_recordset($1::json) as x(id int, status text, entry_date date, entry_price numeric, shares numeric, "
+    "from json_to_recordset($1::json) as x(id int, track text, status text, entry_date date, entry_price numeric, shares numeric, "
     "cost_basis_nok numeric, exit_date date, exit_price numeric, net_return numeric, pnl_nok numeric, "
     "last_price numeric, last_price_date date, alt_exit_date date, alt_exit_price numeric, alt_return numeric, "
     "note text) where s.id=x.id")
@@ -88,6 +88,7 @@ def main():
         "state": ("select key,value from state where key in ('start_capital','alloc_fraction','courtage_min',"
                   "'courtage_pct','bench_notional')", []),
         "sigs": (f"select {SIG_COLS} from signals where status in ('pending','open') or "
+                 "(track in ('shadow_mom','shadow_nores') and status='skipped_filter') or "
                  "(track='lead20' and status='closed' and alt_return is null) order by id", []),
         "base": ("select track, coalesce(sum(pnl_nok),0)::float as p from signals where status='closed' and "
                  "not (track='lead20' and alt_return is null) group by track", []),
@@ -170,6 +171,11 @@ def main():
             cash[a] += s["pnl_nok"] or 0.0
     eqsize = {a: cash[a] + openc[a] for a in ACCOUNTS}
 
+    # ---- 4b. utelatte signaler simuleres også (sporet byttes til utelatt_*), så filtrene kan vurderes ----
+    for s in sigs:
+        if s["status"] == "skipped_filter" and s["track"] in ("shadow_mom", "shadow_nores"):
+            s["track"] = "utelatt_" + s["track"].split("_")[1]
+            s["status"] = "pending"
     # ---- 5. åpne pending ----
     opened, skipped = [], []
     pend = sorted((s for s in sigs if s["status"] == "pending"),
@@ -191,9 +197,8 @@ def main():
                 notes.append(f"{s['sign']} shadow_mom: for lite historikk")
                 continue
             if rows[i - 1]["close"] / rows[i - 21]["close"] - 1 < 0:
-                s["status"] = "skipped_filter"
-                skipped.append(f"{tr}:{s['sign']}:filter")
-                continue
+                s["track"] = tr = "utelatt_mom"  # filtrert bort, men simuleres videre som benchmark
+                notes.append(f"{s['sign']} utelatt av momentumfilter (simuleres)")
         acc = ACC.get(tr)
         if tr in ("main", "lead20"):
             amount = min(cash[acc], alloc * eqsize[acc])
@@ -299,7 +304,7 @@ def main():
     changed = []
     for s in sigs:
         if {k: s[k] for k in s} != orig[s["id"]]:
-            changed.append({k: s[k] for k in ("id", "status", "entry_date", "entry_price", "shares", "cost_basis_nok",
+            changed.append({k: s[k] for k in ("id", "track", "status", "entry_date", "entry_price", "shares", "cost_basis_nok",
                                               "exit_date", "exit_price", "net_return", "pnl_nok", "last_price",
                                               "last_price_date", "alt_exit_date", "alt_exit_price", "alt_return",
                                               "note")})
