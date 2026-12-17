@@ -1,9 +1,9 @@
 name: Tradingbot natt (hele børsen)
 # Henter daglige kurser og volum for alle tickere i px_daily. Ingen ekte penger.
-# Kun manuell kjøring til testen er godkjent. Når den er det, fjernes # foran schedule/cron under.
+# Testet og slått på 17.12.2026.
 on:
-  # schedule:
-  #   - cron: "20 1 * * 2-6"   # 01:20 UTC = 02:20/03:20 Oslo, tirsdag–lørdag (dekker mandag–fredag)
+  schedule:
+    - cron: "20 1 * * 2-6"   # 01:20 UTC = 02:20/03:20 Oslo, tirsdag–lørdag (dekker mandag–fredag)
   workflow_dispatch:
     inputs:
       dry_run:
