@@ -1,0 +1,34 @@
+name: Tradingbot kveld
+# Papirhandel + kurser + meldinger + bok for tradingbot-prosjektet (Neon «tradingbot»). Ingen ekte penger.
+# Kun manuell kjøring til testen er godkjent. Når den er det, fjernes # foran schedule/cron under.
+on:
+  # schedule:
+  #   - cron: "30 17 * * 1-5"   # 17:30 UTC = 18:30 (vinter) / 19:30 (sommer) Oslo, etter børsslutt
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Regn og skriv ut, men ikke skriv til Neon (true/false)"
+        default: "true"
+      verify:
+        description: "Sjekk også nylig lukkede rader mot Yahoo (true/false)"
+        default: "false"
+permissions:
+  contents: read
+concurrency:
+  group: tradingbot-kveld
+  cancel-in-progress: false
+jobs:
+  kveld:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kveldsjobb
+        run: python -u scripts/tradingbot/kveld.py
+        env:
+          NEON_URL: ${{ secrets.NEON_URL }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != 'false' && '1' || '0' }}
+          VERIFY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify == 'true' && '1' || '0' }}
