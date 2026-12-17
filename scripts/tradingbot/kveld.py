@@ -36,6 +36,11 @@ SIG_COLS = ("id,msg_id,sign,track,status,entry_date::text as entry_date,entry_pr
             "last_price::float as last_price,last_price_date::text as last_price_date,alt_exit_date::text as alt_exit_date,"
             "alt_exit_price::float as alt_exit_price,alt_return::float as alt_return,note,published_at::text as published_at")
 
+SQL_BBNEW = ("insert into signals (msg_id,sign,issuer,published_at,title,detail,role,value_nok,track,hold_days,status,"
+             "entry_date) select msg_id,sign,issuer,published_at,title,detail,role,value_nok,'konto_bb',20,'pending',"
+             "coalesce(entry_date,(published_at at time zone 'Europe/Oslo')::date) from signals "
+             "where track='shadow_bb' and status in ('pending','open','closed') on conflict (msg_id,track) do nothing")
+
 UPD_SIGNALS = (
     "update signals s set track=x.track, status=x.status, entry_date=x.entry_date, entry_price=x.entry_price, shares=x.shares, "
     "cost_basis_nok=x.cost_basis_nok, exit_date=x.exit_date, exit_price=x.exit_price, net_return=x.net_return, "
@@ -103,6 +108,10 @@ def main():
         q["recent"] = (f"select {SIG_COLS} from signals where status='closed' and entry_date >= current_date-60 "
                        "order by id", [])
     R = read(q)
+    # konto D (tilbakekjøp): hver shadow_bb-rad får en søsterrad konto_bb som handles med 20 % av kontoen
+    if not dry:
+        write([(SQL_BBNEW, [])])
+        R["sigs"] = read({"sigs": q["sigs"]})["sigs"]
     st = {r["key"]: float(r["value"]) for r in R["state"]}
     start_cap, alloc = st["start_capital"], st["alloc_fraction"]
     cmin, cpct, bench = st["courtage_min"], st["courtage_pct"], st["bench_notional"]
