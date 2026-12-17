@@ -23,12 +23,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tb_common import (OSL, Fetcher, SQL_CMD, SQL_MSGS, SQL_PX, SQL_RUN, SQL_SALMON, jarr, log,
                        newsweb_messages, read, salmon_weeks, write)
 
-ACC = {"main": "main", "lead20": "lead20", "combo_lead": "combo", "combo_other": "combo"}
+ACC = {"main": "main", "lead20": "lead20", "combo_lead": "combo", "combo_other": "combo", "konto_bb": "bb"}
 COMBO_F = {"combo_lead": 0.33, "combo_other": 0.15}
 CMD = ["BZ=F", "CL=F", "NG=F", "TTF=F", "GC=F", "HG=F", "ALI=F", "USDNOK=X", "EURNOK=X"]
 BOOK_CAP = 100000.0
 BOOK_START = "2026-12-02"
-ACCOUNTS = ("main", "lead20", "combo")
+ACCOUNTS = ("main", "lead20", "combo", "bb")
 
 SIG_COLS = ("id,msg_id,sign,track,status,entry_date::text as entry_date,entry_price::float as entry_price,"
             "shares::float as shares,cost_basis_nok::float as cost_basis_nok,exit_date::text as exit_date,"
@@ -200,7 +200,7 @@ def main():
                 s["track"] = tr = "utelatt_mom"  # filtrert bort, men simuleres videre som benchmark
                 notes.append(f"{s['sign']} utelatt av momentumfilter (simuleres)")
         acc = ACC.get(tr)
-        if tr in ("main", "lead20"):
+        if tr in ("main", "lead20", "konto_bb"):
             amount = min(cash[acc], alloc * eqsize[acc])
         elif tr in COMBO_F:
             if any(o["sign"] == s["sign"] and o["status"] == "open" and ACC.get(o["track"]) == "combo" for o in sigs):
