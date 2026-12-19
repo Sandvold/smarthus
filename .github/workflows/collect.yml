@@ -159,7 +159,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: "22"
-      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js aws-iot-device-sdk node-fetch@2
+      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js@6.3.22 aws-iot-device-sdk node-fetch@2
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true
       - run: node scripts/salus_cloud.cjs

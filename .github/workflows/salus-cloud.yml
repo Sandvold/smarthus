@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js aws-iot-device-sdk node-fetch@2
+      - run: npm install --no-save --no-audit --no-fund amazon-cognito-identity-js@6.3.22 aws-iot-device-sdk node-fetch@2
       - run: node scripts/salus_cloud.cjs
         env:
           SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
