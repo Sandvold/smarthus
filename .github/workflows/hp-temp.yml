@@ -1,0 +1,23 @@
+name: Varmepumpe Arendal temperatur
+# Manuell justering av innstilt vanntemperatur (brukes ved finjustering av «Steng»). Kjøres kun manuelt.
+on:
+  workflow_dispatch:
+    inputs:
+      temp:
+        description: "Temperatur 20-45 °C"
+        required: true
+jobs:
+  sett:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python scripts/hp_temp.py
+        env:
+          TEMP: ${{ inputs.temp }}
+          TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
+          TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
+          TUYA_HOST: ${{ secrets.TUYA_HOST }}

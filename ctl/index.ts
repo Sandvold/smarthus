@@ -423,8 +423,8 @@ async function actDispatch(email: string, b: any): Promise<Out> {
 
 // ---------- Scener fra Homey eller nettsiden (Steng/Åpne), faste verdier ----------
 const SCENES: Record<string, any> = {
-  close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 12, vent: { mode: 1, airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
-  open: { arendal: { ax: 20, sa: 25, vent: { mode: 1, airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
+  close: { oslo: { mt: 12, ax: 12, dk: 14, engo: { holiday: 12, floor: 5 }, door: ['terrasse', 'Terrasedør'] }, arendal: { ax: 10, sa: 12, hp: 25, vent: { mode: 1, airflow: 2, temp: 12 }, door: ['inngang', 'Inngangsdør'] } },
+  open: { arendal: { ax: 20, sa: 25, hp: 40, vent: { mode: 1, airflow: 3, temp: 20 } }, oslo: { sched: true, engo: true, dk: 21, ax: { '141398': 19, '142515': 21, '161717': 18, '1487820': 10, '1676790': 16 } } },
 };
 async function setClosedPlace(place: string, closed: boolean, c: any) {
   await sql('create table if not exists smarthus_cfg (key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
@@ -487,6 +487,12 @@ async function runScene(scene: string, place: string, who = 'homey-scene', dry =
   const mts = ((await siteJson('microtemp.json')).thermostats || []).filter((t: any) => t.serial && placeOf(t.site, t.name) === place);
   const lanes: Promise<void>[] = [];
   if (c.sa != null) lanes.push((async () => { if (dry) { res.push('Salus (alle termostater) til ' + c.sa + ' °C, utføres innen 15 min'); return; } try { res.push(await salusQueue(who, c.sa)); } catch (e: any) { res.push('✗ Salus: ' + String(e?.message || e).slice(0, 60)); } })());
+  // Varmepumpe Arendal (vannbåren gulvvarme): innstilt vanntemperatur. Kan justeres uten ny deploy i smarthus_cfg 'hp_temp' = {"close":25,"open":40}.
+  if (c.hp != null) lanes.push((async () => {
+    let v = c.hp;
+    try { const o = Number((await sql("select value from smarthus_cfg where key = 'hp_temp'"))[0]?.value?.[scene]); if (Number.isInteger(o) && o >= 20 && o <= 45) v = o; } catch {}
+    await step('Varmepumpe til ' + v + ' °C', { act: 'tuya', cmd: 'temp', value: v });
+  })());
   if (scene === 'close' ? c.mt != null : c.sched) lanes.push((async () => { for (const t of mts) await step(t.name + (scene === 'close' ? ' til ' + c.mt + ' °C' : ' tilbake til timeplan'), scene === 'close' ? { act: 'microtemp', serial: t.serial, cmd: 'temp', value: c.mt } : { act: 'microtemp', serial: t.serial, cmd: 'schedule' }); })());
   if (c.engo) lanes.push((async () => {
     for (const [dev, nm] of [['engo', 'Gulvvarme gang'], ['engo_kr', 'Gulvvarme Kristians rom'], ['engo_em', 'Gulvvarme Emelies rom']]) {
