@@ -169,6 +169,12 @@ jobs:
           SALUS_EMAIL: ${{ secrets.SALUS_EMAIL }}
           SALUS_PASSWORD: ${{ secrets.SALUS_PASSWORD }}
           MODE: read
+      - name: Salus-historikk (for turtemperatur-forslag)
+        run: python scripts/log_salus.py
+        if: steps.gate.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
       - run: python scripts/collect_lg.py
         if: steps.gate.outputs.run == 'true'
         continue-on-error: true
