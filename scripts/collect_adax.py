@@ -32,12 +32,14 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
     json.dump(closed_places, open("site/closed_places.json", "w", encoding="utf-8"), ensure_ascii=False)
     # Håndhev stengt-temperatur hvis Adax-appens eget ukesprogram har overstyrt rommet
     fix_rooms, fix_names = [], []
+    closed_ids = set()  # rom på stengte steder: tidsplanen skal aldri røre disse
     for r in j.get("rooms", []):
         if r["id"] in IGNORE: continue
         hname = NAMES.get(homes.get(r.get("homeId")), homes.get(r.get("homeId")) or "")
         txt = f"{hname} {r.get('name') or ''}".lower()
         pl = "drivhus" if ("drivhus" in txt or "oppvarmet" in txt) else ("oslo" if "oslo" in txt else "arendal")
         cp = closed_places.get(pl) or {}
+        if cp.get("closed"): closed_ids.add(r["id"])
         want_c = cp.get("adax")
         if cp.get("closed") and isinstance(want_c, (int, float)):
             want_100 = int(round(want_c * 100))
@@ -48,7 +50,7 @@ with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as con:
     hold_names = []
     for r in j.get("rooms", []):
         h = HOLD.get(str(r["id"]))
-        if not h or r["id"] in IGNORE or any(f["id"] == r["id"] for f in fix_rooms): continue
+        if not h or r["id"] in IGNORE or r["id"] in closed_ids: continue
         want_100 = int(round(hold_target(h["schedule"]) * 100))
         if r.get("targetTemperature") != want_100:
             fix_rooms.append({"id": r["id"], "targetTemperature": str(want_100)})
